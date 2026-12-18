@@ -1,0 +1,27 @@
+{
+  "name": "read-aloud",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A free app that reads books, PDFs and text out loud, entirely in your browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "jszip": "3.10.2",
+    "kokoro-js": "1.2.1",
+    "onnxruntime-web": "1.31.1",
+    "pdfjs-dist": "5.7.284",
+    "phonemizer": "1.2.1"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.15",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "3.2.7"
+  }
+}

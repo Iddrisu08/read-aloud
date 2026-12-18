@@ -1,0 +1,256 @@
+import "./style.css";
+import { db, askPersistentStorage, exportLibrary, importLibrary, type Doc } from "./db";
+import { extractEpub, extractPdf, extractText } from "./extract";
+import { Player } from "./player";
+import { availableVoices, VOICES, type VoiceId } from "./tts/catalog";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const BASE = new URL("./", location.href).href;
+const player = new Player(BASE);
+let current: Doc | undefined;
+const WINDOW = 150; // sentences rendered on each side of the current one
+
+// ---------------- library ----------------
+async function renderLibrary() {
+  const [docs, progress] = await Promise.all([db.allDocs(), db.allProgress()]);
+  const pos = new Map(progress.map(p => [p.id, p]));
+  docs.sort((a, b) => (pos.get(b.id)?.updatedAt ?? b.addedAt) - (pos.get(a.id)?.updatedAt ?? a.addedAt));
+  const list = $("docList");
+  list.replaceChildren();
+  $("emptyHint").hidden = docs.length > 0;
+  for (const d of docs) {
+    const p = pos.get(d.id)?.sentence ?? 0;
+    const pct = Math.round((p / Math.max(1, d.sentences.length - 1)) * 100);
+    const li = document.createElement("li");
+    li.innerHTML = `<button class="doc"><span class="doc-title"></span><span class="doc-meta"></span><span class="bar"><span style="width:${pct}%"></span></span></button><button class="icon del" aria-label="Remove">✕</button>`;
+    li.querySelector(".doc-title")!.textContent = d.title;
+    li.querySelector(".doc-meta")!.textContent = `${d.kind.toUpperCase()} · ${pct}% · about ${minutes(d.sentences.slice(p))} min left`;
+    (li.querySelector(".doc") as HTMLButtonElement).onclick = () => openDoc(d.id);
+    (li.querySelector(".del") as HTMLButtonElement).onclick = async () => {
+      if (confirm(`Remove “${d.title}” from this device?`)) { await db.deleteDoc(d.id); renderLibrary(); }
+    };
+    list.appendChild(li);
+  }
+}
+
+function minutes(ss: string[]) { return Math.max(1, Math.round(ss.reduce((n, s) => n + s.length, 0) / 14 / 60)); }
+
+async function addFile(file: File) {
+  const status = $("libStatus");
+  status.textContent = `Reading ${file.name}…`;
+  try {
+    const name = file.name.replace(/\.[^.]+$/, "");
+    const buf = await file.arrayBuffer();
+    let parsed: Omit<Doc, "id" | "addedAt">;
+    if (/\.epub$/i.test(file.name) || file.type === "application/epub+zip") parsed = await extractEpub(buf);
+    else if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+      const r = await extractPdf(buf, name, undefined, p => (status.textContent = `Reading ${file.name}… ${Math.round(p * 100)}%`));
+      if (r.textPages === 0) throw new Error("This PDF looks scanned (it has no selectable text). Reading scans is coming in the next version.");
+      parsed = r.doc;
+      if (r.textPages < r.pages * 0.5) status.dataset.warn = `${r.pages - r.textPages} pages look scanned and were skipped.`;
+    } else if (/\.(txt|md)$/i.test(file.name) || file.type.startsWith("text/")) parsed = extractText(name, await file.text());
+    else throw new Error("That file type isn't supported yet. Try an EPUB, a PDF or a text file.");
+    if (!parsed.sentences.length) throw new Error("No readable text was found in this file.");
+    const doc: Doc = { ...parsed, id: crypto.randomUUID(), addedAt: Date.now() };
+    await db.putDoc(doc);
+    status.textContent = status.dataset.warn || "";
+    delete status.dataset.warn;
+    askPersistentStorage();
+    await renderLibrary();
+    openDoc(doc.id);
+  } catch (e) {
+    status.textContent = (e as Error).message;
+  }
+}
+
+// ---------------- reader ----------------
+async function openDoc(id: string) {
+  const d = await db.getDoc(id);
+  if (!d) return;
+  current = d;
+  const p = await db.getProgress(id);
+  showReader(true);
+  $("title").textContent = d.title;
+  $("tocBtn").hidden = d.chapters.length < 2;
+  player.open(d, p?.sentence ?? 0);
+  history.pushState({ doc: id }, "", "#read");
+}
+
+let rendered: [number, number] = [-1, -1];
+function renderText(center: number) {
+  if (!current) return;
+  const lo = Math.max(0, center - WINDOW), hi = Math.min(current.sentences.length, center + WINDOW);
+  const art = $("text");
+  const paraStarts = new Set(current.paragraphs);
+  const chapterStarts = new Set(current.chapters.map(c => c.index));
+  art.replaceChildren();
+  if (lo > 0) art.appendChild(moreBtn("Show earlier text", lo - 1));
+  let para: HTMLElement | undefined;
+  for (let i = lo; i < hi; i++) {
+    if (!para || paraStarts.has(i)) { para = document.createElement(chapterStarts.has(i) ? "h2" : "p"); art.appendChild(para); }
+    const s = document.createElement("span");
+    s.className = "s"; s.dataset.i = String(i); s.textContent = current.sentences[i] + " ";
+    para.appendChild(s);
+  }
+  if (hi < current.sentences.length) art.appendChild(moreBtn("Show more", hi));
+  rendered = [lo, hi];
+}
+
+function moreBtn(label: string, at: number) {
+  const b = document.createElement("button");
+  b.className = "btn more"; b.textContent = label;
+  b.onclick = () => { renderText(at); highlight(player.index, false); };
+  return b;
+}
+
+function highlight(i: number, scroll = true) {
+  if (i < rendered[0] || i >= rendered[1] || i > rendered[1] - 20 || (rendered[0] > 0 && i < rendered[0] + 20)) renderText(i);
+  document.querySelector(".s.on")?.classList.remove("on");
+  const el = document.querySelector<HTMLElement>(`.s[data-i="${i}"]`);
+  el?.classList.add("on");
+  if (scroll && el) el.scrollIntoView({ block: "center", behavior: document.hidden ? "auto" : "smooth" });
+}
+
+let saveTimer: number | undefined;
+player.listen("sentence", i => {
+  highlight(i);
+  if (!current) return;
+  const id = current.id;
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => db.putProgress({ id, sentence: i, updatedAt: Date.now() }), 400);
+});
+player.listen("state", playing => {
+  $("playBtn").textContent = playing ? "❚❚" : "▶";
+  $("playBtn").setAttribute("aria-label", playing ? "Pause" : "Play");
+});
+player.listen("status", t => ($("status").textContent = t));
+player.listen("error", t => ($("status").textContent = t));
+player.listen("progress", (loaded, total) => {
+  const bar = $<HTMLProgressElement>("dl");
+  bar.hidden = loaded >= total; bar.max = total; bar.value = loaded;
+  $("status").textContent = `Downloading voice: ${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB (once)…`;
+});
+player.listen("voiceReady", (v, rtf) => {
+  $("dl").hidden = true;
+  db.setSetting("voiceOk:" + v, true);
+  if (rtf > 0.9) $("status").textContent = `${VOICES[v].label} is slow on this device (it took ${rtf.toFixed(1)}× real time). If playback stutters, pick the other voice.`;
+});
+
+$("text").addEventListener("click", e => {
+  const s = (e.target as HTMLElement).closest<HTMLElement>(".s");
+  if (s) player.jumpTo(Number(s.dataset.i));
+});
+
+function showReader(on: boolean) {
+  $("library").hidden = on; $("reader").hidden = !on; $("player").hidden = !on;
+  $("back").hidden = !on; $("tocBtn").hidden = !on || (current?.chapters.length ?? 0) < 2;
+  if (!on) { player.pause(); $("title").textContent = "Read Aloud"; current = undefined; renderLibrary(); }
+}
+
+// ---------------- controls ----------------
+$("playBtn").onclick = () => player.toggle();
+$("prevBtn").onclick = () => player.prev();
+$("nextBtn").onclick = () => player.next();
+$("backBtn").onclick = () => player.skipSeconds(-30);
+$("fwdBtn").onclick = () => player.skipSeconds(30);
+$("back").onclick = () => history.back();
+window.addEventListener("popstate", () => { if (!$("reader").hidden) showReader(false); });
+
+const speedSel = $<HTMLSelectElement>("speedSel");
+for (const s of [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]) speedSel.add(new Option(`${s}×`, String(s)));
+speedSel.onchange = () => { player.setSpeed(Number(speedSel.value)); db.setSetting("speed", Number(speedSel.value)); };
+$<HTMLSelectElement>("sleepSel").onchange = e => {
+  const v = (e.target as HTMLSelectElement).value;
+  player.setSleep(v === "chapter" ? "chapter" : Number(v));
+};
+
+const voiceSel = $<HTMLSelectElement>("voiceSel");
+for (const v of availableVoices()) voiceSel.add(new Option(v.short, v.id));
+voiceSel.onchange = async () => {
+  const v = voiceSel.value as VoiceId;
+  if (v !== "device" && !(await db.getSetting("voiceOk:" + v)) && !confirm(`${VOICES[v].label}: ${VOICES[v].note}\n\nDownload it now? It's saved on this device and works offline after that.`)) {
+    voiceSel.value = player.wanted; return;
+  }
+  $("speakerRow").hidden = v !== "kokoro";
+  player.setVoice(v);
+  db.setSetting("voice", v);
+};
+
+$("tocBtn").onclick = () => {
+  const ul = $("tocList"); ul.replaceChildren();
+  for (const c of current?.chapters ?? []) {
+    const li = document.createElement("li"); const b = document.createElement("button");
+    b.className = "btn link"; b.textContent = c.title;
+    b.onclick = () => { player.jumpTo(c.index); $<HTMLDialogElement>("tocDlg").close(); };
+    li.appendChild(b); ul.appendChild(li);
+  }
+  $<HTMLDialogElement>("tocDlg").showModal();
+};
+
+// paste text
+$("pasteBtn").onclick = () => $<HTMLDialogElement>("pasteDlg").showModal();
+$<HTMLDialogElement>("pasteDlg").addEventListener("close", async () => {
+  const dlg = $<HTMLDialogElement>("pasteDlg");
+  const text = $<HTMLTextAreaElement>("pasteText").value.trim();
+  if (dlg.returnValue !== "ok" || !text) return;
+  const title = $<HTMLInputElement>("pasteTitle").value.trim() || text.slice(0, 40).replace(/\s+\S*$/, "") + "…";
+  const parsed = extractText(title, text);
+  const doc: Doc = { ...parsed, id: crypto.randomUUID(), addedAt: Date.now() };
+  await db.putDoc(doc);
+  $<HTMLTextAreaElement>("pasteText").value = ""; $<HTMLInputElement>("pasteTitle").value = "";
+  await renderLibrary(); openDoc(doc.id);
+});
+
+$<HTMLInputElement>("fileInput").onchange = e => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (f) addFile(f);
+  (e.target as HTMLInputElement).value = "";
+};
+
+// settings
+$("menuBtn").onclick = () => { fillDeviceVoices(); $<HTMLDialogElement>("menuDlg").showModal(); };
+$("exportBtn").onclick = async () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await exportLibrary());
+  a.download = `read-aloud-library-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+};
+$<HTMLInputElement>("importInput").onchange = async e => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  try { const n = await importLibrary(f); alert(`Imported ${n} item(s).`); renderLibrary(); } catch (err) { alert((err as Error).message); }
+};
+const speakerSel = $<HTMLSelectElement>("speakerSel");
+for (const s of VOICES.kokoro.speakers!) speakerSel.add(new Option(s.label, s.id));
+speakerSel.onchange = () => { player.speaker = speakerSel.value; db.setSetting("speaker", speakerSel.value); player.setVoice("kokoro"); };
+
+function fillDeviceVoices() {
+  const sel = $<HTMLSelectElement>("deviceVoiceSel");
+  const voices = ("speechSynthesis" in window ? speechSynthesis.getVoices() : []).filter(v => v.lang.startsWith("en"));
+  sel.replaceChildren(new Option("Default", ""));
+  // natural/neural/enhanced voices first: they sound far better
+  const rank = (v: SpeechSynthesisVoice) => (/natural|neural|premium|enhanced|google/i.test(v.name) ? 0 : 1);
+  for (const v of voices.sort((a, b) => rank(a) - rank(b))) sel.add(new Option(`${v.name} (${v.lang})`, v.name));
+  sel.value = player.deviceVoiceName;
+  sel.onchange = () => { player.deviceVoiceName = sel.value; db.setSetting("deviceVoice", sel.value); };
+}
+
+// ---------------- start ----------------
+(async () => {
+  player.speed = (await db.getSetting<number>("speed")) ?? 1;
+  speedSel.value = String(player.speed);
+  player.speaker = (await db.getSetting<string>("speaker")) ?? "af_heart";
+  speakerSel.value = player.speaker;
+  player.deviceVoiceName = (await db.getSetting<string>("deviceVoice")) ?? "";
+  const v = (await db.getSetting<VoiceId>("voice")) ?? "device";
+  if (availableVoices().some(x => x.id === v)) {
+    voiceSel.value = v;
+    $("speakerRow").hidden = v !== "kokoro";
+    if (v !== "device") player.setVoice(v); // already downloaded: loads from this device
+  }
+  $("aboutLine").textContent = `Version ${__APP_VERSION__}. ${self.crossOriginIsolated ? "Voices can use several processor cores here." : "Voices use one processor core on this host."} No tracking, no accounts.`;
+  renderLibrary();
+  if ("serviceWorker" in navigator && import.meta.env.PROD) navigator.serviceWorker.register("./sw.js");
+})();
+
+declare const __APP_VERSION__: string;

@@ -1,0 +1,92 @@
+# Read Aloud
+
+A free app that reads books, PDFs and text out loud in a natural voice. It runs entirely in your browser: no sign-up, no install, no server, and your files never leave your device.
+
+- **Live:** _Cloudflare Pages link goes here_ (main) · _GitHub Pages link goes here_ (backup)
+- Works on iPhone, Android, Windows and Mac. Add it to your home screen to use it like an app, offline too.
+
+## What works today (version 0.1)
+
+- **Add:** EPUB books (DRM-free), PDFs with selectable text, `.txt` files, or pasted text.
+- **Cleaned for listening:** running headers, footers and page numbers are dropped; two-column pages are read in order; words broken across lines are rejoined; citations like `[12]` and `(Smith et al., 2021)` are skipped; footnotes are moved to a "Notes" section at the end; tables are read as sentences; equations are announced instead of read as symbols; "Chapter IV" becomes "Chapter 4"; abbreviations like "Dr." and "$2.3M" are spoken properly.
+- **Voices:**
+  - *Device:* your phone's or computer's built-in voice. Instant, no download.
+  - *Natural* and *Natural 2* (Piper Lessac and Amy): about 61 MB each, downloaded once, then offline. Keeps up on most phones.
+  - *Best* (Kokoro): shown only where the browser has WebGPU. 92–326 MB once. Needs a fast graphics chip to keep up.
+  - While a neural voice downloads, the device voice keeps reading, and the new voice takes over at the next sentence.
+- **Playback:** play/pause, back/forward 30 seconds, previous/next sentence, tap any sentence to jump there, speed 0.75–3×, sleep timer (minutes or end of chapter), lock-screen and headphone controls.
+- **Read along:** the current sentence is highlighted and kept on screen.
+- **Remembers:** your place in every book, your voice and speed. The library is stored on the device (IndexedDB).
+- **Move between devices:** Settings > Export library saves one file; Import it on another device.
+- **Chapters:** from the EPUB headings or the PDF's own outline.
+
+Not yet: scanned PDFs and phone photos (OCR), web page links, sharing into the app. These are the next steps.
+
+## Known limits
+
+- **iPhone with the screen locked:** the *Device* voice stops when the screen locks (an iOS rule). The neural voices keep playing because the app makes about two minutes of audio ahead and plays it as normal audio. This still needs testing on real iPhones.
+- **Storage on iPhone:** Safari may clear a website's data after 7 days without a visit. Adding the app to the home screen and exporting your library protect you.
+- **Speed:** on Cloudflare Pages the voices can use several processor cores. On GitHub Pages they use one (GitHub can't send the two headers this needs), which is slower but still keeps up on most devices for the *Natural* voices.
+- **Equations and unusual layouts** (three columns, sidebars) are handled roughly.
+
+## Privacy and cost
+
+- No tracking, no analytics, no accounts, no cookies.
+- Files are read on your device. Nothing is uploaded.
+- Voice models download from Hugging Face (free, no key needed) the first time you pick a voice, then stay on the device.
+- Hosting is static files only, on free plans with no card on file. More users cost nothing, because all the work happens on their devices.
+
+## Deploying
+
+The same build works on both hosts (all paths are relative).
+
+### Cloudflare Pages (main)
+
+1. In the Cloudflare dashboard: **Workers & Pages > Create > Pages > Connect to Git**, and pick this repository.
+2. Settings: framework preset **None**, build command `npm run build`, build output directory `dist`.
+3. Save and deploy. Every push to `main` redeploys.
+
+`public/_headers` sends `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy: credentialless`, which let voices use several cores.
+
+### GitHub Pages (backup)
+
+1. **Settings > Pages > Build and deployment > Source: GitHub Actions** (one time).
+2. Every push to `main` runs the tests, builds, and publishes to `https://<user>.github.io/read-aloud/` (`.github/workflows/ci.yml`).
+
+## Developing
+
+```bash
+npm install
+npm run dev        # local server with the same headers as Cloudflare
+npm test           # text-cleaning and extraction tests (Vitest)
+npm run build      # type-check and build into dist/
+npm run preview    # serve the build
+```
+
+Optional browser test (real Chromium, phone-sized): see the top of `tests/e2e/run.mjs`.
+
+## How it fits together
+
+```
+src/
+  main.ts           library, reader and controls
+  player.ts         makes audio ahead, plays it through one <audio> element, lock-screen controls
+  extract.ts        EPUB (JSZip + DOM), PDF (pdf.js + layout pass), plain text -> sentences
+  clean.ts          the "sounds right" rules: headers, columns, hyphens, notes, tables, abbreviations
+  db.ts             IndexedDB library, positions, export/import
+  tts/
+    catalog.ts      the voices and where they download from
+    voices.worker.ts  runs neural voices off the main thread, caches downloads
+    piper.ts        Piper: espeak-ng phonemes (WebAssembly) -> ONNX model
+    wav.ts          audio encoding
+public/
+  _headers          Cloudflare headers
+  sw.js             offline support
+tests/              unit tests and fixtures; e2e/ browser test
+```
+
+The voice engines: [onnxruntime-web](https://onnxruntime.ai/), [phonemizer](https://www.npmjs.com/package/phonemizer) (espeak-ng), [kokoro-js](https://www.npmjs.com/package/kokoro-js), and voices from [Piper](https://github.com/rhasspy/piper) and [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Each Piper voice's training data has its own license, named in its model card; check those before any commercial use. The app doesn't bundle any voice: each user's browser downloads it from Hugging Face. Text: [pdf.js](https://mozilla.github.io/pdf.js/), [JSZip](https://stuk.github.io/jszip/).
+
+## License
+
+MIT

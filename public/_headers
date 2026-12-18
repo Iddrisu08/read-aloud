@@ -1,0 +1,11 @@
+# Cloudflare Pages reads this file. These two headers let voices use several
+# processor cores (SharedArrayBuffer). "credentialless" keeps Hugging Face
+# downloads working. GitHub Pages ignores this file, and voices use one core there.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+
+/sw.js
+  Cache-Control: no-cache

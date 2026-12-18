@@ -1,0 +1,69 @@
+:root {
+  --bg: #f7f4ee; --fg: #1d1d1f; --muted: #6b6b70; --card: #fff; --line: #e4ded3;
+  --accent: #1f2a44; --hl: #ffe9a8; --gold: #f2b84b;
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #16181d; --fg: #ececec; --muted: #9a9aa2; --card: #20232a; --line: #30333b; --accent: #9db4ff; --hl: #4a3f1a; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { min-height: 100dvh; display: flex; flex-direction: column; }
+button, select, input, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.top {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .25rem;
+  padding: calc(env(safe-area-inset-top) + .5rem) .75rem .5rem; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.top h1 { flex: 1; font-size: 1.05rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon { background: none; border: 0; min-width: 44px; min-height: 44px; font-size: 1.2rem; border-radius: 10px; cursor: pointer; }
+.icon:active { background: var(--line); }
+
+.view { flex: 1; width: 100%; max-width: 46rem; margin: 0 auto; padding: 1rem; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .5rem 1rem;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer;
+}
+.btn.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+.btn.link { border: 0; background: none; text-align: left; width: 100%; justify-content: flex-start; }
+.add { display: flex; gap: .5rem; flex-wrap: wrap; }
+.add .primary { flex: 1; }
+.status { color: var(--muted); min-height: 1.2em; }
+.hint { color: var(--muted); font-size: .9rem; line-height: 1.4; }
+
+.docs { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.docs li { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.doc { flex: 1; text-align: left; background: none; border: 0; padding: .75rem; display: grid; gap: .3rem; cursor: pointer; min-width: 0; }
+.doc-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-meta { color: var(--muted); font-size: .85rem; }
+.bar { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--gold); }
+
+.text { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-size: 1.15rem; line-height: 1.65; padding-bottom: 12rem; }
+.text h2 { font-size: 1.3rem; margin: 1.5rem 0 .5rem; }
+.text p { margin: 0 0 1rem; }
+.s { cursor: pointer; border-radius: 4px; transition: background .2s; }
+.s.on { background: var(--hl); }
+.more { width: 100%; margin: .5rem 0; }
+
+.player {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; background: var(--card); border-top: 1px solid var(--line);
+  padding: .5rem .75rem calc(env(safe-area-inset-bottom) + .5rem); box-shadow: 0 -4px 16px rgb(0 0 0 / .06);
+}
+.row { display: flex; align-items: center; justify-content: center; gap: .5rem; max-width: 46rem; margin: 0 auto; }
+.status-row { min-height: 1.4em; font-size: .85rem; color: var(--muted); gap: .5rem; }
+.status-row progress { width: 6rem; }
+.play { width: 60px; height: 60px; border-radius: 50%; border: 0; background: var(--accent); color: var(--bg); font-size: 1.4rem; cursor: pointer; }
+.controls .icon { font-size: 1rem; }
+.options select { flex: 1; min-width: 0; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 .4rem; }
+
+dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--fg); width: min(92vw, 30rem); max-height: 80dvh; }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog h2 { margin-top: 0; font-size: 1.1rem; }
+dialog ul { list-style: none; padding: 0; }
+dialog label { display: grid; gap: .3rem; margin-bottom: .75rem; }
+dialog select, dialog input, dialog textarea { width: 100%; padding: .5rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.dlg-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
+.dlg-actions.wrap { justify-content: flex-start; flex-wrap: wrap; }
