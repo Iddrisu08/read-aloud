@@ -2,7 +2,7 @@
 
 A free app that reads books, PDFs and text out loud in a natural voice. It runs entirely in your browser: no sign-up, no install, no server, and your files never leave your device.
 
-- **Live:** _Cloudflare Pages link goes here_ (main) · _GitHub Pages link goes here_ (backup)
+- **Live:** _Cloudflare Pages link goes here_ (main) · [iddrisu08.github.io/read-aloud](https://iddrisu08.github.io/read-aloud/) (backup)
 - Works on iPhone, Android, Windows and Mac. Add it to your home screen to use it like an app, offline too.
 
 ## What works today (version 0.1)

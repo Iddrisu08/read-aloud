@@ -237,6 +237,7 @@ function fillDeviceVoices() {
 
 // ---------------- start ----------------
 (async () => {
+  if (location.hash === "#read") history.replaceState(null, "", location.pathname); // a reload starts at the library
   player.speed = (await db.getSetting<number>("speed")) ?? 1;
   speedSel.value = String(player.speed);
   player.speaker = (await db.getSetting<string>("speaker")) ?? "af_heart";
