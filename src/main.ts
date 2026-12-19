@@ -130,6 +130,7 @@ player.listen("progress", (loaded, total) => {
   bar.hidden = loaded >= total; bar.max = total; bar.value = loaded;
   $("status").textContent = `Downloading voice: ${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB (once)…`;
 });
+player.listen("fallback", v => { voiceSel.value = v; $("speakerRow").hidden = true; db.setSetting("voice", v); });
 player.listen("voiceReady", (v, rtf) => {
   $("dl").hidden = true;
   db.setSetting("voiceOk:" + v, true);

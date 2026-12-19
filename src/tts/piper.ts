@@ -42,7 +42,11 @@ export class PiperVoice {
     private phonemize: (t: string, lang: string) => Promise<string[]>) {}
 
   static async create(ort: typeof OrtType, model: Uint8Array, cfg: PiperConfig, phonemize: (t: string, lang: string) => Promise<string[]>) {
-    const session = await ort.InferenceSession.create(model, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+    // Spinning keeps idle threads busy-waiting between sentences, which pins the processor. Turn it off.
+    const session = await ort.InferenceSession.create(model, {
+      executionProviders: ["wasm"], graphOptimizationLevel: "all",
+      extra: { session: { intra_op: { allow_spinning: "0" }, inter_op: { allow_spinning: "0" } } },
+    } as OrtType.InferenceSession.SessionOptions);
     return new PiperVoice(ort, session, cfg, phonemize);
   }
 

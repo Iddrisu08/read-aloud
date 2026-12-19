@@ -14,12 +14,14 @@ export interface PlayerEvents {
   voiceReady: (voice: VoiceId, rtf: number) => void;
   progress: (loaded: number, total: number) => void;
   error: (msg: string) => void;
+  fallback: (voice: VoiceId) => void;
 }
 
 interface Clip { url: string; seconds: number }
 const SILENT_WAV = encodeWav(new Float32Array(2400), 24000);
 const AHEAD_SECONDS = 120; // keep about two minutes made in advance (helps when a phone slows the page)
 const AHEAD_MAX = 30;
+const PACE_AFTER_SECONDS = 20; // past this much ready audio, make the rest at a gentle pace
 
 export class Player {
   doc?: Doc;
@@ -40,6 +42,9 @@ export class Player {
   private inFlight?: { id: number; index: number; gen: number };
   private gen = 0;
   private reqId = 0;
+  private sentAt = 0;
+  private lastGenMs = 0;
+  private paceTimer?: number;
   private waitingFor?: number;
   private sleepAt?: number; // timestamp, or -1 for end of chapter
   private sleepChapterEnd?: number;
@@ -94,6 +99,14 @@ export class Player {
     else if (m.type === "ready") {
       this.ready = m.voice as VoiceId; this.loadingVoice = undefined;
       this.on.voiceReady?.(this.ready, m.rtf as number);
+      // A voice that can't keep up (it took longer to make a sentence than to say it) would
+      // stutter and load the computer; fall back to a lighter voice and say so.
+      if ((m.rtf as number) > 0.9 && this.ready === "kokoro") {
+        this.on.error?.("The Best voice is too heavy for this device, so I switched to the Natural voice.");
+        this.on.fallback?.("piper-lessac");
+        this.setVoice("piper-lessac");
+        return;
+      }
       this.on.status?.("");
       if (this.wanted === this.ready) this.restartCurrent();
     } else if (m.type === "error") {
@@ -103,6 +116,7 @@ export class Player {
       if (!this.inFlight || m.id !== this.inFlight.id) return;
       const { index, gen } = this.inFlight;
       this.inFlight = undefined;
+      this.lastGenMs = performance.now() - this.sentAt;
       if (gen === this.gen && this.doc) {
         const sr = m.sampleRate as number;
         const pauseMs = this.doc.paragraphs.includes(index + 1) ? 550 : 250;
@@ -125,6 +139,7 @@ export class Player {
     this.clips.clear();
     this.queue = [];
     this.waitingFor = undefined;
+    clearTimeout(this.paceTimer); this.paceTimer = undefined;
   }
 
   private bufferedAhead(): number {
@@ -146,13 +161,29 @@ export class Player {
     this.pump();
   }
 
+  /**
+   * Makes the next sentence. Once enough audio is ready, it rests between sentences
+   * (as long as the last one took to make, or longer for the heavy voice), so the voice
+   * never runs the processor or graphics chip flat out and the computer stays usable.
+   */
   private pump(): void {
-    if (this.inFlight || !this.worker || !this.doc || !this.isNeural) return;
+    if (this.inFlight || !this.worker || !this.doc || !this.isNeural || this.paceTimer) return;
+    const ahead = this.bufferedAhead();
+    if (ahead > PACE_AFTER_SECONDS && this.lastGenMs > 0) {
+      const rest = this.lastGenMs * (this.activeVoice === "kokoro" ? 2 : 1);
+      this.paceTimer = window.setTimeout(() => { this.paceTimer = undefined; this.pump(); }, rest);
+      return;
+    }
+    this.pumpNow();
+  }
+
+  private pumpNow(): void {
     const next = this.queue.shift();
     if (next === undefined) return;
-    if (this.clips.has(next)) return this.pump();
+    if (this.clips.has(next)) return this.pumpNow();
     this.inFlight = { id: ++this.reqId, index: next, gen: this.gen };
-    this.worker.postMessage({ type: "synth", id: this.inFlight.id, text: this.spoken(next), speaker: this.speaker });
+    this.sentAt = performance.now();
+    this.worker!.postMessage({ type: "synth", id: this.inFlight.id, text: this.spoken(next), speaker: this.speaker });
   }
 
   /** The words the voice gets: the on-screen sentence with abbreviations, money and times spelled out. */
@@ -198,6 +229,7 @@ export class Player {
     this.index = Math.min(Math.max(0, i), this.doc.sentences.length - 1);
     this.audio.pause(); speechSynthesis.cancel();
     this.gen++; this.queue = []; this.waitingFor = undefined;
+    clearTimeout(this.paceTimer); this.paceTimer = undefined;
     this.on.sentence?.(this.index);
     if (this.playing) this.playIndex(this.index);
   }

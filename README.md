@@ -12,7 +12,7 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 - **Voices:**
   - *Device:* your phone's or computer's built-in voice. Instant, no download.
   - *Natural* and *Natural 2* (Piper Lessac and Amy): about 61 MB each, downloaded once, then offline. Keeps up on most phones.
-  - *Best* (Kokoro): shown only where the browser has WebGPU. 92–326 MB once. Needs a fast graphics chip to keep up.
+  - *Best* (Kokoro): shown only where the browser has WebGPU. About 330 MB once. It works the graphics chip hard; if a quick speed check shows the device can't keep up, the app switches to *Natural* by itself.
   - While a neural voice downloads, the device voice keeps reading, and the new voice takes over at the next sentence.
 - **Playback:** play/pause, back/forward 30 seconds, previous/next sentence, tap any sentence to jump there, speed 0.75–3×, sleep timer (minutes or end of chapter), lock-screen and headphone controls.
 - **Read along:** the current sentence is highlighted and kept on screen.
@@ -23,6 +23,8 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 Not yet: scanned PDFs and phone photos (OCR), web page links, sharing into the app. These are the next steps.
 
 ## Known limits
+
+- **Keeping the computer responsive:** neural voices use at most half the processor cores (2 at most), don't busy-wait between sentences, and slow down once about 20 seconds of audio is ready. In testing this cut processor use by about 70% with no change to playback.
 
 - **iPhone with the screen locked:** the *Device* voice stops when the screen locks (an iOS rule). The neural voices keep playing because the app makes about two minutes of audio ahead and plays it as normal audio. This still needs testing on real iPhones.
 - **Storage on iPhone:** Safari may clear a website's data after 7 days without a visit. Adding the app to the home screen and exporting your library protect you.

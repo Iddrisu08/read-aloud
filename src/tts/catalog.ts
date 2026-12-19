@@ -28,7 +28,7 @@ export const VOICES: Record<VoiceId, VoiceInfo> = {
     files: [PIPER + "amy/medium/en_US-amy-medium.onnx", PIPER + "amy/medium/en_US-amy-medium.onnx.json"],
   },
   kokoro: {
-    id: "kokoro", label: "Best voice (Kokoro)", short: "Best", note: "92–326 MB once. Needs a fast graphics chip to keep up.", engine: "kokoro", bytes: 326_000_000,
+    id: "kokoro", label: "Best voice (Kokoro)", short: "Best", note: "About 330 MB once. Works the graphics chip hard and can slow down some computers. If it does, it switches to the Natural voice.", engine: "kokoro", bytes: 326_000_000,
     repo: "onnx-community/Kokoro-82M-v1.0-ONNX",
     speakers: [
       { id: "af_heart", label: "Heart (US)" }, { id: "af_bella", label: "Bella (US)" }, { id: "am_michael", label: "Michael (US)" },

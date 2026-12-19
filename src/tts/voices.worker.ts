@@ -39,7 +39,9 @@ async function cachedFetch(url: string, label: string, done: number, total: numb
 async function loadPiper(base: string, voice: VoiceId) {
   const v = VOICES[voice];
   const ort = await import("onnxruntime-web/wasm");
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  // Use at most half the cores (and never more than 2), so the rest of the computer stays responsive.
+  const cores = navigator.hardwareConcurrency || 2;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(2, Math.floor(cores / 2))) : 1;
   const { phonemize } = await import("phonemizer");
   const cfgBytes = await cachedFetch(v.files![1], "voice settings", 0, v.bytes);
   const cfg = JSON.parse(new TextDecoder().decode(cfgBytes)) as PiperConfig;
@@ -72,6 +74,8 @@ self.onmessage = async (e: MessageEvent<In>) => {
       loading = VOICES[m.voice].engine === "piper" ? loadPiper(m.base, m.voice) : loadKokoro(m.voice);
       await loading;
       // speed check: how long does one sentence take compared to its length?
+      // The first run warms up (graphics chips compile their programs then), so time the second.
+      await synth!("Warming up.");
       const t = performance.now();
       const { audio, sampleRate } = await synth!("This is a quick check of how fast this voice runs here.");
       const rtf = (performance.now() - t) / 1000 / (audio.length / sampleRate);
