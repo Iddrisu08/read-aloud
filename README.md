@@ -2,7 +2,7 @@
 
 A free app that reads books, PDFs and text out loud in a natural voice. It runs entirely in your browser: no sign-up, no install, no server, and your files never leave your device.
 
-- **Live:** _Cloudflare Pages link goes here_ (main) · [iddrisu08.github.io/read-aloud](https://iddrisu08.github.io/read-aloud/) (backup)
+- **Live:** [read-aloud.iddrisrazak2017.workers.dev](https://read-aloud.iddrisrazak2017.workers.dev/) (main, Cloudflare) · [iddrisu08.github.io/read-aloud](https://iddrisu08.github.io/read-aloud/) (backup)
 - Works on iPhone, Android, Windows and Mac. Add it to your home screen to use it like an app, offline too.
 
 ## What works today (version 0.1)
@@ -26,7 +26,7 @@ Not yet: scanned PDFs and phone photos (OCR), web page links, sharing into the a
 
 - **iPhone with the screen locked:** the *Device* voice stops when the screen locks (an iOS rule). The neural voices keep playing because the app makes about two minutes of audio ahead and plays it as normal audio. This still needs testing on real iPhones.
 - **Storage on iPhone:** Safari may clear a website's data after 7 days without a visit. Adding the app to the home screen and exporting your library protect you.
-- **Speed:** on Cloudflare Pages the voices can use several processor cores. On GitHub Pages they use one (GitHub can't send the two headers this needs), which is slower but still keeps up on most devices for the *Natural* voices.
+- **Speed:** on Cloudflare the voices can use several processor cores. On GitHub Pages they use one (GitHub can't send the two headers this needs), which is slower but still keeps up on most devices for the *Natural* voices.
 - **Equations and unusual layouts** (three columns, sidebars) are handled roughly.
 
 ## Privacy and cost
@@ -40,11 +40,9 @@ Not yet: scanned PDFs and phone photos (OCR), web page links, sharing into the a
 
 The same build works on both hosts (all paths are relative).
 
-### Cloudflare Pages (main)
+### Cloudflare (main)
 
-1. In the Cloudflare dashboard: **Workers & Pages > Create > Pages > Connect to Git**, and pick this repository.
-2. Settings: framework preset **None**, build command `npm run build`, build output directory `dist`.
-3. Save and deploy. Every push to `main` redeploys.
+The repository is connected to Cloudflare Workers Builds (project `read-aloud`). Every push to `main` builds with `npm run build` and serves `dist/` as static files. To set it up again: **Workers & Pages > Create > Connect to Git**, pick this repository, build command `npm run build`, output `dist`.
 
 `public/_headers` sends `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy: credentialless`, which let voices use several cores.
 
