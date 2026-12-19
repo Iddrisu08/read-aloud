@@ -43,6 +43,7 @@ const t0 = Date.now();
 await page.click("#playBtn");
 await page.waitForFunction(() => document.querySelector("audio")?.src.startsWith("blob:") && !document.querySelector("audio").paused && document.querySelector("audio").currentTime > 0.2, null, { timeout: 120000 });
 const firstAudio = (Date.now() - t0) / 1000;
+ok("starts from the first sentence", (await page.$eval(".s.on", e => e.dataset.i)) === "0");
 ok("natural voice plays", true, `(first audio after ${firstAudio.toFixed(1)} s incl. model load from local route)`);
 await page.waitForFunction(() => document.querySelector(".s.on")?.dataset.i === "1", null, { timeout: 60000 });
 ok("highlight moves to next sentence", true);

@@ -50,7 +50,8 @@ export class Player {
     this.audio.preload = "auto";
     (this.audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
     document.body.appendChild(this.audio);
-    this.audio.addEventListener("ended", () => this.advance());
+    // only a real sentence ending moves on (not the silent clip that unlocks audio on iPhone)
+    this.audio.addEventListener("ended", () => { if (this.audio.dataset.kind === "clip") this.advance(); });
     this.setupMediaSession();
   }
 
@@ -165,7 +166,7 @@ export class Player {
   /** Call from a tap: unlocks audio on iPhone, which only allows sound that starts from a tap. */
   async play() {
     if (!this.doc) return;
-    if (!this.audio.src) { this.audio.src = URL.createObjectURL(SILENT_WAV); this.audio.play().catch(() => {}); }
+    if (!this.audio.src) { this.audio.dataset.kind = "silent"; this.audio.src = URL.createObjectURL(SILENT_WAV); this.audio.play().catch(() => {}); }
     this.setPlaying(true);
     this.playIndex(this.index);
   }
@@ -250,6 +251,7 @@ export class Player {
     if (!this.playing || i !== this.index) return;
     this.on.status?.("");
     const c = this.clips.get(i)!;
+    this.audio.dataset.kind = "clip";
     this.audio.src = c.url;
     this.audio.playbackRate = this.speed;
     this.audio.play().catch(err => this.on.error?.(`Playback was blocked: ${err.message}. Tap play again.`));

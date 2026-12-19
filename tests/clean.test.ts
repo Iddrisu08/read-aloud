@@ -63,3 +63,7 @@ test("very long sentences are split at commas for faster audio", () => {
 test("subscripts are spoken as letters", () => {
   assert.equal(C.normalizeForSpeech("where eᵢ is"), "where e i is");
 });
+test("dotted abbreviations stay whole", () => {
+  assert.deepEqual(C.sentences("Dr. Lee read it at 9 a.m. on Monday. Then e.g. lunch."), ["Dr. Lee read it at 9 a.m. on Monday.", "Then e.g. lunch."]);
+  assert.deepEqual(C.sentences("We met at 5 p.m. Then we left."), ["We met at 5 p.m.", "Then we left."]);
+});

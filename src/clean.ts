@@ -182,6 +182,8 @@ const NO_BREAK = /\b(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|vs|etc|Fig|Vol|No|e\.g|i\.e|U\
 /** Splits text into sentences, the unit for speaking and highlighting. Long ones are split at commas. */
 export function sentences(text: string, maxLen = 280): string[] {
   text = text.replace(/(\d)\.(\d)/g, "$1\u2024$2"); // keep decimals like 7.4 in one sentence
+  // keep dotted abbreviations like a.m., p.m., e.g., i.e. and U.S. whole
+  text = text.replace(/\b([A-Za-z])\.([A-Za-z])\.(?=\s+[a-z0-9]|[,;:)]|$)/g, "$1\u2024$2\u2024").replace(/\b([A-Za-z])\.([A-Za-z])\./g, "$1\u2024$2.");
   const rough = text.match(/[^.!?]+(?:[.!?]+["”’)\]]*|$)/g)?.map(s => s.trim()).filter(Boolean) ?? [];
   const merged: string[] = [];
   for (const s of rough) {
