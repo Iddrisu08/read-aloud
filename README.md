@@ -12,7 +12,7 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 - **Voices:**
   - *Device:* your phone's or computer's built-in voice. Instant, no download.
   - *Natural* and *Natural 2* (Piper Lessac and Amy): about 61 MB each, downloaded once, then offline. Keeps up on most phones.
-  - *Best* (Kokoro): shown only where the browser has WebGPU. About 330 MB once. It works the graphics chip hard; if a quick speed check shows the device can't keep up, the app switches to *Natural* by itself.
+  - *Best* (Kokoro): shown only on computers whose browser has WebGPU (not on phones or tablets, which run out of memory). About 330 MB once. It works the graphics chip hard; if a quick speed check shows the device can't keep up, the app switches to *Natural* by itself.
   - While a neural voice downloads, the device voice keeps reading, and the new voice takes over at the next sentence.
 - **Playback:** play/pause, back/forward 30 seconds, previous/next sentence, tap any sentence to jump there, speed 0.75–3×, sleep timer (minutes or end of chapter), lock-screen and headphone controls.
 - **Read along:** the current sentence is highlighted and kept on screen.

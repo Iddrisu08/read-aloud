@@ -40,5 +40,23 @@ export const VOICES: Record<VoiceId, VoiceInfo> = {
 /** Kokoro is only offered where the browser has WebGPU; without it, it can't keep up (Phase 0 test). */
 export function availableVoices(): VoiceInfo[] {
   const gpu = typeof navigator !== "undefined" && "gpu" in navigator;
-  return Object.values(VOICES).filter(v => v.engine !== "kokoro" || gpu);
+  return Object.values(VOICES).filter(v => v.engine !== "kokoro" || (gpu && !isPhoneOrTablet() && !lowMemory()));
+}
+
+/**
+ * Kokoro needs about 330 MB plus working memory on the graphics chip. Phones and tablets
+ * run out (the browser kills the page), so the Best voice is only offered on computers.
+ */
+export function isPhoneOrTablet(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const n = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
+  if (n.userAgentData?.mobile) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(n.userAgent)) return true;
+  // iPadOS reports itself as a Mac; a touch screen gives it away
+  return /Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1;
+}
+
+function lowMemory(): boolean {
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return mem !== undefined && mem < 8;
 }

@@ -90,6 +90,9 @@ export class Player {
     this.loadingVoice = v;
     this.worker = new VoicesWorker();
     this.worker.onmessage = e => this.onWorker(e.data);
+    // a worker that runs out of memory dies without a message
+    this.worker.onerror = e => { e.preventDefault?.(); this.voiceFailed(this.loadingVoice ?? this.ready, e.message || "it stopped unexpectedly"); };
+    if (v === "kokoro") localStorage.setItem("kokoroLoading", String(Date.now()));
     this.worker.postMessage({ type: "load", voice: v, base: this.base });
     this.on.status?.(`Getting ${VOICES[v].label}… using the device voice meanwhile.`);
   }
@@ -98,6 +101,7 @@ export class Player {
     if (m.type === "progress") this.on.progress?.(m.loaded as number, m.total as number);
     else if (m.type === "ready") {
       this.ready = m.voice as VoiceId; this.loadingVoice = undefined;
+      localStorage.removeItem("kokoroLoading");
       this.on.voiceReady?.(this.ready, m.rtf as number);
       // A voice that can't keep up (it took longer to make a sentence than to say it) would
       // stutter and load the computer; fall back to a lighter voice and say so.
@@ -110,8 +114,7 @@ export class Player {
       this.on.status?.("");
       if (this.wanted === this.ready) this.restartCurrent();
     } else if (m.type === "error") {
-      this.loadingVoice = undefined;
-      this.on.error?.(`The voice couldn't load: ${m.message}. Using the device voice.`);
+      this.voiceFailed(this.loadingVoice, String(m.message));
     } else if (m.type === "audio") {
       if (!this.inFlight || m.id !== this.inFlight.id) return;
       const { index, gen } = this.inFlight;
@@ -129,6 +132,22 @@ export class Player {
       this.inFlight = undefined;
       this.on.error?.(`A sentence couldn't be voiced: ${m.message}`);
       this.pump();
+    }
+  }
+
+  /** A neural voice failed to load or crashed: fall back to a lighter one, and say so. */
+  private voiceFailed(v: VoiceId | undefined, why: string) {
+    this.loadingVoice = undefined;
+    this.ready = undefined;
+    this.inFlight = undefined;
+    localStorage.removeItem("kokoroLoading");
+    if (v === "kokoro") {
+      this.on.error?.(`The Best voice couldn't run on this device (${why}), so I switched to the Natural voice.`);
+      this.on.fallback?.("piper-lessac");
+      this.setVoice("piper-lessac");
+    } else {
+      this.on.error?.(`The voice couldn't load (${why}). Using the device voice.`);
+      if (this.playing) this.restartCurrent();
     }
   }
 

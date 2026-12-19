@@ -244,7 +244,15 @@ function fillDeviceVoices() {
   player.speaker = (await db.getSetting<string>("speaker")) ?? "af_heart";
   speakerSel.value = player.speaker;
   player.deviceVoiceName = (await db.getSetting<string>("deviceVoice")) ?? "";
-  const v = (await db.getSetting<VoiceId>("voice")) ?? "device";
+  let v = (await db.getSetting<VoiceId>("voice")) ?? "device";
+  // The Best voice started loading last time and never finished: the browser probably
+  // closed the page for using too much memory. Don't try again on its own.
+  if (v === "kokoro" && localStorage.getItem("kokoroLoading")) {
+    localStorage.removeItem("kokoroLoading");
+    v = "piper-lessac"; db.setSetting("voice", v);
+    $("libStatus").textContent = "The Best voice didn't finish loading last time, so I switched to the Natural voice.";
+  }
+  if (!availableVoices().some(x => x.id === v) && v === "kokoro") { v = "piper-lessac"; db.setSetting("voice", v); }
   if (availableVoices().some(x => x.id === v)) {
     voiceSel.value = v;
     $("speakerRow").hidden = v !== "kokoro";
