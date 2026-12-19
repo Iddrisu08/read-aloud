@@ -16,6 +16,7 @@
   <header class="top">
     <button id="back" class="icon" aria-label="Back to library" hidden>‹</button>
     <h1 id="title">Read Aloud</h1>
+    <button id="packBtn" class="icon" aria-label="Save as audio for your phone" title="Save as audio for your phone" hidden>⤓</button>
     <button id="tocBtn" class="icon" aria-label="Chapters" hidden>☰</button>
     <button id="menuBtn" class="icon" aria-label="Settings">⚙</button>
   </header>
@@ -24,13 +25,13 @@
     <section class="add">
       <label class="btn primary">
         Add a book or PDF
-        <input id="fileInput" type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain" hidden />
+        <input id="fileInput" type="file" accept=".epub,.pdf,.txt,.zip,application/epub+zip,application/pdf,text/plain,application/zip" hidden />
       </label>
       <button id="pasteBtn" class="btn">Paste text</button>
     </section>
     <p id="libStatus" class="status" role="status"></p>
     <ul id="docList" class="docs"></ul>
-    <p id="emptyHint" class="hint">Add an EPUB or a PDF with selectable text. Everything stays on this device: nothing is uploaded.</p>
+    <p id="emptyHint" class="hint">Add an EPUB or a PDF with selectable text, or an audio pack made on your computer. Everything stays on this device: nothing is uploaded.</p>
   </main>
 
   <main id="reader" class="view" hidden>
@@ -58,6 +59,30 @@
   </footer>
 
   <dialog id="tocDlg"><h2>Chapters</h2><ul id="tocList"></ul><form method="dialog"><button class="btn">Close</button></form></dialog>
+
+  <dialog id="packDlg">
+    <h2>Save as audio</h2>
+    <p class="hint">Makes a recording with the voice you picked, to play on your phone. On an iPhone it keeps playing with the screen locked.</p>
+    <div id="packSetup">
+      <label><input type="radio" name="packScope" value="chapter" checked /> <span id="packChapterLabel">This chapter</span></label>
+      <label><input type="radio" name="packScope" value="book" /> <span id="packBookLabel">Whole book</span></label>
+      <p id="packEstimate" class="hint"></p>
+    </div>
+    <div id="packWork" hidden>
+      <progress id="packBar" value="0" max="1"></progress>
+      <p id="packStatus" class="status" role="status"></p>
+    </div>
+    <div id="packDone" hidden>
+      <p id="packDoneText" class="status"></p>
+      <p class="hint">On a Mac, AirDrop it to your iPhone (it lands in the Files app). Then open this app on the iPhone, tap Add a book or PDF, and pick the file.</p>
+    </div>
+    <div class="dlg-actions wrap">
+      <button id="packCancel" class="btn">Close</button>
+      <button id="packDownload" class="btn" hidden>Download</button>
+      <button id="packShare" class="btn" hidden>Share or AirDrop</button>
+      <button id="packGo" class="btn primary">Make it</button>
+    </div>
+  </dialog>
 
   <dialog id="pasteDlg">
     <form method="dialog" id="pasteForm">

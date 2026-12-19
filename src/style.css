@@ -67,3 +67,7 @@ dialog label { display: grid; gap: .3rem; margin-bottom: .75rem; }
 dialog select, dialog input, dialog textarea { width: 100%; padding: .5rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .dlg-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
 .dlg-actions.wrap { justify-content: flex-start; flex-wrap: wrap; }
+#packSetup label { display: flex; align-items: center; gap: .5rem; }
+#packSetup input[type="radio"] { width: auto; margin: 0; }
+#packBar { width: 100%; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }

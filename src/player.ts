@@ -5,6 +5,7 @@ import type { Doc } from "./db";
 import { VOICES, type VoiceId } from "./tts/catalog";
 import { encodeWav, withPause } from "./tts/wav";
 import { normalizeForSpeech } from "./clean";
+import { sentenceAt } from "./pack";
 import VoicesWorker from "./tts/voices.worker?worker";
 
 export interface PlayerEvents {
@@ -49,6 +50,12 @@ export class Player {
   private sleepAt?: number; // timestamp, or -1 for end of chapter
   private sleepChapterEnd?: number;
   private on: Partial<PlayerEvents> = {};
+  /** Audio pack being played: one long recording with a start time per sentence. */
+  private pack?: { url: string; times: number[] };
+  /** One-off requests (making an audio pack), answered outside the read-ahead queue. */
+  private waiters = new Map<number, { resolve: (r: { audio: Float32Array; sampleRate: number }) => void; reject: (e: Error) => void }>();
+  /** True while an audio pack is being made: reading ahead pauses so the two don't compete. */
+  making = false;
 
   constructor(private base: string) {
     this.audio = document.createElement("audio");
@@ -56,24 +63,39 @@ export class Player {
     (this.audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
     document.body.appendChild(this.audio);
     // only a real sentence ending moves on (not the silent clip that unlocks audio on iPhone)
-    this.audio.addEventListener("ended", () => { if (this.audio.dataset.kind === "clip") this.advance(); });
+    this.audio.addEventListener("ended", () => {
+      if (this.audio.dataset.kind === "clip") this.advance();
+      else if (this.audio.dataset.kind === "pack") { this.pause(); this.on.status?.("Finished."); }
+    });
+    this.audio.addEventListener("timeupdate", () => this.packTick());
+    // the system can pause a pack (a phone call, headphones unplugged); keep the button honest
+    this.audio.addEventListener("pause", () => { if (this.audio.dataset.kind === "pack" && this.playing && !this.audio.ended) this.setPlaying(false); });
     this.setupMediaSession();
   }
 
   listen<K extends keyof PlayerEvents>(k: K, fn: PlayerEvents[K]) { this.on[k] = fn; }
 
   // ---------------- documents ----------------
-  open(doc: Doc, index: number) {
+  open(doc: Doc, index: number, recording?: Blob) {
     this.stop();
+    if (this.pack) { URL.revokeObjectURL(this.pack.url); this.pack = undefined; this.audio.removeAttribute("src"); }
     this.doc = doc;
     this.index = Math.min(Math.max(0, index), doc.sentences.length - 1);
     this.resetClips();
+    if (doc.pack && recording) {
+      this.pack = { url: URL.createObjectURL(recording), times: doc.pack.times };
+      this.audio.dataset.kind = "pack";
+      this.audio.src = this.pack.url;
+    }
     this.updateMetadata();
     this.on.sentence?.(this.index);
   }
 
   // ---------------- voices ----------------
   get activeVoice(): VoiceId { return this.ready === this.wanted ? this.wanted : "device"; }
+  get isPack() { return !!this.pack; }
+  /** A neural voice is loaded and can make audio now. */
+  get canMakeAudio() { return !!this.worker && this.ready !== undefined && this.ready === this.wanted; }
   get isNeural() { return this.activeVoice !== "device"; }
 
   setVoice(v: VoiceId) {
@@ -115,6 +137,12 @@ export class Player {
       if (this.wanted === this.ready) this.restartCurrent();
     } else if (m.type === "error") {
       this.voiceFailed(this.loadingVoice, String(m.message));
+    } else if (m.type === "audio" && this.waiters.has(m.id as number)) {
+      const w = this.waiters.get(m.id as number)!; this.waiters.delete(m.id as number);
+      w.resolve({ audio: m.audio as Float32Array, sampleRate: m.sampleRate as number });
+    } else if (m.type === "synth-error" && this.waiters.has(m.id as number)) {
+      const w = this.waiters.get(m.id as number)!; this.waiters.delete(m.id as number);
+      w.reject(new Error(String(m.message)));
     } else if (m.type === "audio") {
       if (!this.inFlight || m.id !== this.inFlight.id) return;
       const { index, gen } = this.inFlight;
@@ -137,6 +165,8 @@ export class Player {
 
   /** A neural voice failed to load or crashed: fall back to a lighter one, and say so. */
   private voiceFailed(v: VoiceId | undefined, why: string) {
+    for (const w of this.waiters.values()) w.reject(new Error(why));
+    this.waiters.clear();
     this.loadingVoice = undefined;
     this.ready = undefined;
     this.inFlight = undefined;
@@ -168,7 +198,7 @@ export class Player {
   }
 
   private planAhead() {
-    if (!this.doc || !this.isNeural) return;
+    if (!this.doc || !this.isNeural || this.pack) return;
     this.queue = [];
     let secs = this.bufferedAhead();
     for (let i = this.index, n = 0; i < this.doc.sentences.length && n < AHEAD_MAX; i++, n++) {
@@ -186,6 +216,7 @@ export class Player {
    * never runs the processor or graphics chip flat out and the computer stays usable.
    */
   private pump(): void {
+    if (this.making || this.pack) return;
     if (this.inFlight || !this.worker || !this.doc || !this.isNeural || this.paceTimer) return;
     const ahead = this.bufferedAhead();
     if (ahead > PACE_AFTER_SECONDS && this.lastGenMs > 0) {
@@ -205,8 +236,24 @@ export class Player {
     this.worker!.postMessage({ type: "synth", id: this.inFlight.id, text: this.spoken(next), speaker: this.speaker });
   }
 
+  /** Voices one piece of text with the loaded neural voice (used to make audio packs). */
+  synthOnce(text: string, restMs = 0): Promise<{ audio: Float32Array; sampleRate: number }> {
+    if (!this.canMakeAudio) return Promise.reject(new Error("No voice is ready"));
+    const id = ++this.reqId;
+    return new Promise((resolve, reject) => {
+      this.waiters.set(id, { resolve, reject });
+      this.worker!.postMessage({ type: "synth", id, text, speaker: this.speaker, restMs });
+    });
+  }
+
+  /** Starts or ends pack making: playback pauses and reading ahead waits until it's done. */
+  setMaking(on: boolean) {
+    this.making = on;
+    if (on) this.pause(); else this.pump();
+  }
+
   /** The words the voice gets: the on-screen sentence with abbreviations, money and times spelled out. */
-  private spoken(i: number) { return normalizeForSpeech(this.doc!.sentences[i], { citations: "keep" }); }
+  spoken(i: number) { return normalizeForSpeech(this.doc!.sentences[i], { citations: "keep" }); }
 
   private trimOld() {
     for (const [i, c] of this.clips) if (i < this.index - 2) { URL.revokeObjectURL(c.url); this.clips.delete(i); }
@@ -216,6 +263,7 @@ export class Player {
   /** Call from a tap: unlocks audio on iPhone, which only allows sound that starts from a tap. */
   async play() {
     if (!this.doc) return;
+    if (this.pack) { this.playPack(); return; }
     if (!this.audio.src) { this.audio.dataset.kind = "silent"; this.audio.src = URL.createObjectURL(SILENT_WAV); this.audio.play().catch(() => {}); }
     this.setPlaying(true);
     this.playIndex(this.index);
@@ -239,6 +287,7 @@ export class Player {
 
   private restartCurrent() {
     this.resetClips();
+    if (this.pack) return; // a pack plays its own recording, whatever voice loads
     this.audio.pause(); speechSynthesis.cancel();
     if (this.playing) this.playIndex(this.index);
   }
@@ -246,6 +295,12 @@ export class Player {
   jumpTo(i: number) {
     if (!this.doc) return;
     this.index = Math.min(Math.max(0, i), this.doc.sentences.length - 1);
+    if (this.pack) {
+      this.audio.currentTime = this.pack.times[this.index];
+      this.on.sentence?.(this.index);
+      this.updatePosition();
+      return;
+    }
     this.audio.pause(); speechSynthesis.cancel();
     this.gen++; this.queue = []; this.waitingFor = undefined;
     clearTimeout(this.paceTimer); this.paceTimer = undefined;
@@ -259,6 +314,11 @@ export class Player {
   /** Moves by about this many seconds, using real clip lengths where known. */
   skipSeconds(sec: number) {
     if (!this.doc) return;
+    if (this.pack) {
+      this.audio.currentTime = Math.max(0, Math.min(this.audio.duration || Infinity, this.audio.currentTime + sec));
+      this.packTick();
+      return;
+    }
     let i = this.index, left = Math.abs(sec);
     const dir = Math.sign(sec);
     while (left > 0 && i + dir >= 0 && i + dir < this.doc.sentences.length) {
@@ -271,6 +331,7 @@ export class Player {
   setSpeed(s: number) {
     this.speed = s;
     this.audio.playbackRate = s;
+    if (this.pack) return;
     if (!this.isNeural && this.playing) { speechSynthesis.cancel(); this.speakDevice(this.index); }
   }
 
@@ -284,6 +345,31 @@ export class Player {
 
   private sleepDue(i: number) {
     return (this.sleepAt !== undefined && Date.now() >= this.sleepAt) || (this.sleepChapterEnd !== undefined && i >= this.sleepChapterEnd);
+  }
+
+  // ---------------- audio packs ----------------
+  /** Plays the pack's one recording from the current sentence. One long file keeps playing with an iPhone screen locked. */
+  private playPack() {
+    const p = this.pack!;
+    this.audio.dataset.kind = "pack";
+    if (this.audio.src !== p.url) this.audio.src = p.url;
+    const start = p.times[this.index];
+    if (Math.abs(this.audio.currentTime - start) > 0.3 && sentenceAt(p.times, this.audio.currentTime) !== this.index) this.audio.currentTime = start;
+    this.audio.playbackRate = this.speed;
+    this.setPlaying(true);
+    this.on.status?.("");
+    this.audio.play().catch(err => { this.setPlaying(false); this.on.error?.(`Playback was blocked: ${err.message}. Tap play again.`); });
+  }
+
+  /** Follows the recording: highlights the sentence being said and handles the sleep timer. */
+  private packTick() {
+    if (!this.pack || !this.doc) return;
+    const i = sentenceAt(this.pack.times, this.audio.currentTime);
+    if (i === this.index) return;
+    this.index = i;
+    this.on.sentence?.(i);
+    this.updatePosition();
+    if (this.playing && this.sleepDue(i)) { this.pause(); this.setSleep(0); this.on.status?.("Sleep timer: paused."); }
   }
 
   private playIndex(i: number) {

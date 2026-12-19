@@ -3,6 +3,7 @@ import { db, askPersistentStorage, exportLibrary, importLibrary, type Doc } from
 import { extractEpub, extractPdf, extractText } from "./extract";
 import { Player } from "./player";
 import { availableVoices, VOICES, type VoiceId } from "./tts/catalog";
+import { makePack, readPack, chapterRange, packTitle } from "./pack";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = new URL("./", location.href).href;
@@ -24,7 +25,8 @@ async function renderLibrary() {
     const li = document.createElement("li");
     li.innerHTML = `<button class="doc"><span class="doc-title"></span><span class="doc-meta"></span><span class="bar"><span style="width:${pct}%"></span></span></button><button class="icon del" aria-label="Remove">✕</button>`;
     li.querySelector(".doc-title")!.textContent = d.title;
-    li.querySelector(".doc-meta")!.textContent = `${d.kind.toUpperCase()} · ${pct}% · about ${minutes(d.sentences.slice(p))} min left`;
+    const left = d.pack ? Math.max(1, Math.round((d.pack.duration - d.pack.times[p]) / 60)) : minutes(d.sentences.slice(p));
+    li.querySelector(".doc-meta")!.textContent = `${d.pack ? "AUDIO" : d.kind.toUpperCase()} · ${pct}% · about ${left} min left`;
     (li.querySelector(".doc") as HTMLButtonElement).onclick = () => openDoc(d.id);
     (li.querySelector(".del") as HTMLButtonElement).onclick = async () => {
       if (confirm(`Remove “${d.title}” from this device?`)) { await db.deleteDoc(d.id); renderLibrary(); }
@@ -42,16 +44,22 @@ async function addFile(file: File) {
     const name = file.name.replace(/\.[^.]+$/, "");
     const buf = await file.arrayBuffer();
     let parsed: Omit<Doc, "id" | "addedAt">;
-    if (/\.epub$/i.test(file.name) || file.type === "application/epub+zip") parsed = await extractEpub(buf);
+    let recording: Blob | undefined;
+    if (/\.zip$/i.test(file.name) || file.type === "application/zip" || file.type === "application/x-zip-compressed") {
+      const pack = await readPack(buf);
+      if (!pack) throw new Error("This zip file isn't an audio pack from this app.");
+      parsed = pack.doc; recording = pack.audio;
+    } else if (/\.epub$/i.test(file.name) || file.type === "application/epub+zip") parsed = await extractEpub(buf);
     else if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
       const r = await extractPdf(buf, name, undefined, p => (status.textContent = `Reading ${file.name}… ${Math.round(p * 100)}%`));
       if (r.textPages === 0) throw new Error("This PDF looks scanned (it has no selectable text). Reading scans is coming in the next version.");
       parsed = r.doc;
       if (r.textPages < r.pages * 0.5) status.dataset.warn = `${r.pages - r.textPages} pages look scanned and were skipped.`;
     } else if (/\.(txt|md)$/i.test(file.name) || file.type.startsWith("text/")) parsed = extractText(name, await file.text());
-    else throw new Error("That file type isn't supported yet. Try an EPUB, a PDF or a text file.");
+    else throw new Error("That file type isn't supported yet. Try an EPUB, a PDF, a text file or an audio pack.");
     if (!parsed.sentences.length) throw new Error("No readable text was found in this file.");
     const doc: Doc = { ...parsed, id: crypto.randomUUID(), addedAt: Date.now() };
+    if (recording) await db.putAudio(doc.id, recording);
     await db.putDoc(doc);
     status.textContent = status.dataset.warn || "";
     delete status.dataset.warn;
@@ -72,7 +80,15 @@ async function openDoc(id: string) {
   showReader(true);
   $("title").textContent = d.title;
   $("tocBtn").hidden = d.chapters.length < 2;
-  player.open(d, p?.sentence ?? 0);
+  $("packBtn").hidden = !!d.pack;
+  voiceSel.hidden = !!d.pack;
+  let recording: Blob | undefined;
+  if (d.pack) {
+    recording = await db.getAudio(d.id);
+    if (!recording) { $("status").textContent = "This audio pack's recording is missing. Add the pack file again."; }
+  }
+  player.open(d, p?.sentence ?? 0, recording);
+  if (d.pack && recording) $("status").textContent = `Recorded with ${d.pack.voice}.`;
   history.pushState({ doc: id }, "", "#read");
 }
 
@@ -131,7 +147,9 @@ player.listen("progress", (loaded, total) => {
   $("status").textContent = `Downloading voice: ${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB (once)…`;
 });
 player.listen("fallback", v => { voiceSel.value = v; $("speakerRow").hidden = true; db.setSetting("voice", v); });
+let voiceRtf = 0.5;
 player.listen("voiceReady", (v, rtf) => {
+  voiceRtf = rtf || voiceRtf;
   $("dl").hidden = true;
   db.setSetting("voiceOk:" + v, true);
   if (rtf > 0.9) $("status").textContent = `${VOICES[v].label} is slow on this device (it took ${rtf.toFixed(1)}× real time). If playback stutters, pick the other voice.`;
@@ -145,6 +163,7 @@ $("text").addEventListener("click", e => {
 function showReader(on: boolean) {
   $("library").hidden = on; $("reader").hidden = !on; $("player").hidden = !on;
   $("back").hidden = !on; $("tocBtn").hidden = !on || (current?.chapters.length ?? 0) < 2;
+  $("packBtn").hidden = !on || !!current?.pack;
   if (!on) { player.pause(); $("title").textContent = "Read Aloud"; current = undefined; renderLibrary(); }
 }
 
@@ -186,6 +205,106 @@ $("tocBtn").onclick = () => {
     li.appendChild(b); ul.appendChild(li);
   }
   $<HTMLDialogElement>("tocDlg").showModal();
+};
+
+// ---------------- save as audio (audio packs) ----------------
+const packDlg = $<HTMLDialogElement>("packDlg");
+let packAbort: AbortController | undefined;
+let packResult: { blob: Blob; name: string } | undefined;
+
+function packScope(): [number, number] {
+  if (!current) return [0, 0];
+  const v = (document.querySelector<HTMLInputElement>('input[name="packScope"]:checked')?.value) ?? "chapter";
+  return v === "book" ? [0, current.sentences.length] : chapterRange(current, player.index);
+}
+
+function packStage(stage: "setup" | "work" | "done") {
+  $("packSetup").hidden = stage !== "setup";
+  $("packWork").hidden = stage !== "work";
+  $("packDone").hidden = stage !== "done";
+  $("packGo").hidden = stage !== "setup";
+  $("packDownload").hidden = stage !== "done";
+  $("packShare").hidden = stage !== "done" || !canShareFiles();
+  $("packCancel").textContent = stage === "work" ? "Stop" : "Close";
+}
+
+function canShareFiles() {
+  try { return !!navigator.canShare?.({ files: [new File([""], "a.zip", { type: "application/zip" })] }); } catch { return false; }
+}
+
+function packEstimate() {
+  if (!current) return;
+  const [from, to] = packScope();
+  const audioSec = current.sentences.slice(from, to).reduce((n, s) => n + s.length, 0) / 14;
+  const rest = player.activeVoice === "kokoro" ? 1 : 0.5;
+  const makeMin = Math.max(1, Math.round((audioSec * voiceRtf * (1 + rest)) / 60));
+  const mb = Math.max(1, Math.round((audioSec * 8000) / 1e6));
+  $("packEstimate").textContent = player.canMakeAudio
+    ? `About ${Math.max(1, Math.round(audioSec / 60))} min of audio (${mb} MB) with ${VOICES[player.activeVoice].label}. Making it takes about ${makeMin} min, and you can use other tabs meanwhile.`
+    : "Pick the Natural or Best voice first and wait for it to load. The device voice can't be saved as audio.";
+  $<HTMLButtonElement>("packGo").disabled = !player.canMakeAudio;
+}
+
+$("packBtn").onclick = () => {
+  if (!current) return;
+  const [from, to] = chapterRange(current, player.index);
+  const whole = from === 0 && to >= current.sentences.length;
+  $("packChapterLabel").textContent = whole ? "The whole text" : `This chapter: ${packTitle(current, from, to).slice(current.title.length + 2) || "current part"}`;
+  (document.querySelector<HTMLInputElement>('input[name="packScope"][value="book"]')!.parentElement!).hidden = whole;
+  packStage("setup");
+  packEstimate();
+  packDlg.showModal();
+};
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="packScope"]')) r.onchange = packEstimate;
+
+$("packGo").onclick = async () => {
+  if (!current || !player.canMakeAudio) return;
+  const doc = current, [from, to] = packScope(), voice = player.activeVoice;
+  packAbort = new AbortController();
+  packStage("work");
+  $("packStatus").textContent = "Starting…";
+  player.setMaking(true);
+  // keep the computer from going to sleep while it works, where the browser allows
+  let lock: { release(): Promise<void> } | undefined;
+  try { lock = await (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen"); } catch { /* not allowed */ }
+  try {
+    const blob = await makePack({
+      doc, from, to, voice,
+      synth: (text, restMs) => player.synthOnce(text, restMs),
+      spoken: i => player.spoken(i),
+      restFactor: voice === "kokoro" ? 1 : 0.5,
+      signal: packAbort.signal,
+      onProgress: (done, total, left) => {
+        $<HTMLProgressElement>("packBar").value = done / total;
+        $("packStatus").textContent = `${done} of ${total} sentences · about ${left < 90 ? `${left} s` : `${Math.round(left / 60)} min`} left`;
+      },
+    });
+    const name = packTitle(doc, from, to).replace(/: /g, " - ").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) + ".readaloud.zip";
+    packResult = { blob, name };
+    $("packDoneText").textContent = `Ready: ${name} (${(blob.size / 1e6).toFixed(1)} MB).`;
+    packStage("done");
+  } catch (e) {
+    packStage("setup"); packEstimate();
+    $("packEstimate").textContent = (e as Error).name === "AbortError" ? "Stopped. Nothing was saved." : `It couldn't finish: ${(e as Error).message}`;
+  } finally {
+    packAbort = undefined;
+    player.setMaking(false);
+    lock?.release().catch(() => {});
+  }
+};
+
+$("packCancel").onclick = () => { if (packAbort) packAbort.abort(); else packDlg.close(); };
+packDlg.addEventListener("cancel", e => { if (packAbort) e.preventDefault(); });
+$("packDownload").onclick = () => {
+  if (!packResult) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(packResult.blob); a.download = packResult.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+};
+$("packShare").onclick = async () => {
+  if (!packResult) return;
+  try { await navigator.share({ files: [new File([packResult.blob], packResult.name, { type: "application/zip" })], title: packResult.name }); }
+  catch (e) { if ((e as Error).name !== "AbortError") $("packDoneText").textContent = `Sharing didn't work (${(e as Error).message}). Use Download instead.`; }
 };
 
 // paste text

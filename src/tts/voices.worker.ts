@@ -5,11 +5,13 @@ import { VOICES, type VoiceId } from "./catalog";
 
 type In =
   | { type: "load"; voice: VoiceId; base: string }
-  | { type: "synth"; id: number; text: string; speaker?: string };
+  | { type: "synth"; id: number; text: string; speaker?: string; restMs?: number };
 type Synth = (text: string, speaker?: string) => Promise<{ audio: Float32Array; sampleRate: number }>;
 
 let synth: Synth | undefined;
 let loading: Promise<void> | undefined;
+// one sentence at a time: a voice model can't run two at once
+let chain: Promise<unknown> = Promise.resolve();
 const post = (m: unknown, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t || []);
 
 /** Downloads a file once and keeps it in Cache Storage, reporting progress. */
@@ -84,12 +86,17 @@ self.onmessage = async (e: MessageEvent<In>) => {
       post({ type: "error", message: (err as Error).message || String(err) });
     }
   } else if (m.type === "synth") {
-    try {
-      await loading;
-      const { audio, sampleRate } = await synth!(m.text, m.speaker);
-      post({ type: "audio", id: m.id, audio, sampleRate }, [audio.buffer]);
-    } catch (err) {
-      post({ type: "synth-error", id: m.id, message: (err as Error).message || String(err) });
-    }
+    chain = chain.then(async () => {
+      try {
+        await loading;
+        // a rest before the next sentence keeps the computer usable. Timers in a worker
+        // aren't slowed down when the tab is in the background, unlike the page's own.
+        if (m.restMs) await new Promise(r => setTimeout(r, m.restMs));
+        const { audio, sampleRate } = await synth!(m.text, m.speaker);
+        post({ type: "audio", id: m.id, audio, sampleRate }, [audio.buffer]);
+      } catch (err) {
+        post({ type: "synth-error", id: m.id, message: (err as Error).message || String(err) });
+      }
+    });
   }
 };
