@@ -16,7 +16,7 @@ describe("web pages", () => {
     expect(all).toContain("water goes downhill");
     expect(all).toContain("called a meander");
     expect(all).toContain("By Ama Owusu");
-    for (const junk of ["Subscribe now", "buy shoes", "cheap watches", "All rights reserved", "Ten lakes", "Photo: Example Agency"]) expect(all).not.toContain(junk);
+    for (const junk of ["[edit]", "Subscribe now", "buy shoes", "cheap watches", "All rights reserved", "Ten lakes", "Photo: Example Agency"]) expect(all).not.toContain(junk);
     expect(d.chapters.map(c => c.title)).toContain("Why rivers bend");
     // the footnote marker isn't read out
     expect(all).not.toMatch(/fertile\.\s*1/);

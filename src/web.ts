@@ -55,6 +55,8 @@ export async function articleFromHtml(html: string, url: string, parse: Parse = 
   const page = parse(html, "text/html");
   const base = page.createElement("base"); base.setAttribute("href", url);
   page.head?.prepend(base);
+  // edit links and "skip to" links that sit inside articles (Wikipedia's "[edit]")
+  for (const el of Array.from(page.querySelectorAll(".mw-editsection, .noprint, [role=navigation]"))) el.remove();
   // obvious ads and sign-up boxes, by their class or id (Readability misses some on short pages)
   for (const el of Array.from(page.querySelectorAll("[class],[id]")))
     if (JUNK.test(`${el.getAttribute("class") || ""} ${el.getAttribute("id") || ""}`)) el.remove();
@@ -64,7 +66,7 @@ export async function articleFromHtml(html: string, url: string, parse: Parse = 
   let blocks: Block[] = [];
   if (article?.content) {
     const content = parse(`<!doctype html><html><body>${article.content}</body></html>`, "text/html");
-    blocks = htmlBlocks(content.body);
+    blocks = htmlBlocks(content.body).filter(b => !/^\[?\s*(edit|edit source|citation needed)\s*\]?$/i.test(b.text.trim()));
   }
   if (blocks.reduce((n, b) => n + b.text.length, 0) < 200)
     throw new Error("This page didn't share its text. It may need a sign-in, or it builds its text with scripts. You can copy the text and use Paste text instead.");
@@ -72,6 +74,6 @@ export async function articleFromHtml(html: string, url: string, parse: Parse = 
   // drop a first heading that only repeats the title
   if (blocks[0]?.heading && blocks[0].text.trim().toLowerCase() === title.toLowerCase()) blocks.shift();
   const lead: Block[] = [{ text: title, heading: true }];
-  if (article?.byline) lead.push({ text: article.byline.replace(/\s+/g, " ").trim().replace(/^(by\s+)?/i, "By ") });
+  if (article?.byline && !/wiki|contributors/i.test(article.byline)) lead.push({ text: article.byline.replace(/\s+/g, " ").trim().replace(/^(by\s+)?/i, "By ") });
   return buildDoc(title, "web", [...lead, ...blocks]);
 }
