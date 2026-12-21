@@ -25,14 +25,14 @@
     <section class="add">
       <label class="btn primary">
         Add a book or PDF
-        <input id="fileInput" type="file" accept=".epub,.pdf,.txt,.zip,application/epub+zip,application/pdf,text/plain,application/zip" hidden />
+        <input id="fileInput" type="file" multiple accept=".epub,.pdf,.txt,.zip,application/epub+zip,application/pdf,text/plain,application/zip,image/*" hidden />
       </label>
       <button id="linkBtn" class="btn">Web link</button>
       <button id="pasteBtn" class="btn">Paste text</button>
     </section>
-    <p id="libStatus" class="status" role="status"></p>
+    <p class="status-line"><span id="libStatus" class="status" role="status"></span> <button id="stopOcr" class="btn small" hidden>Stop</button></p>
     <ul id="docList" class="docs"></ul>
-    <p id="emptyHint" class="hint">Add an EPUB, a PDF, a photo of a page, a web link, or an audio pack made on your computer. Everything stays on this device: nothing is uploaded.</p>
+    <p id="emptyHint" class="hint">Add an EPUB, a PDF (scanned ones too), photos of pages (pick several at once), a web link, or an audio pack made on your computer. Everything stays on this device: nothing is uploaded.</p>
   </main>
 
   <main id="reader" class="view" hidden>

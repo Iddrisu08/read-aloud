@@ -5,9 +5,9 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 - **Live:** [read-aloud.iddrisrazak2017.workers.dev](https://read-aloud.iddrisrazak2017.workers.dev/) (main, Cloudflare) · [iddrisu08.github.io/read-aloud](https://iddrisu08.github.io/read-aloud/) (backup)
 - Works on iPhone, Android, Windows and Mac. Add it to your home screen to use it like an app, offline too.
 
-## What works today (version 0.2)
+## What works today (version 0.3)
 
-- **Add:** EPUB books (DRM-free), PDFs with selectable text, `.txt` files, pasted text, or a **web link** (the app keeps the article and skips menus, ads and comments, using Mozilla Readability, the engine behind Firefox Reader View). On Android, once the app is installed, you can share a link straight into it.
+- **Add:** EPUB books (DRM-free), PDFs (scanned ones too), **photos of pages** (pick several at once, or take them with the camera), `.txt` files, pasted text, or a **web link** (the app keeps the article and skips menus, ads and comments, using Mozilla Readability, the engine behind Firefox Reader View). On Android, once the app is installed, you can share a link straight into it.
 - **Cleaned for listening:** running headers, footers and page numbers are dropped; two-column pages are read in order; words broken across lines are rejoined; citations like `[12]` and `(Smith et al., 2021)` are skipped; footnotes are moved to a "Notes" section at the end; tables are read as sentences; equations are announced instead of read as symbols; "Chapter IV" becomes "Chapter 4"; abbreviations like "Dr." and "$2.3M" are spoken properly.
 - **Voices:**
   - *Device:* your phone's or computer's built-in voice. Instant, no download.
@@ -21,7 +21,7 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 - **Chapters:** from the EPUB headings or the PDF's own outline.
 - **Best voice on a phone (audio packs):** on a computer, open a book, pick a voice, and tap ⤓ (Save as audio). The app records the chapter or the whole book into one `.readaloud.zip` file (an MP3 plus the text and timings, about 0.5 MB a minute). Send it to the phone (AirDrop on a Mac), then add it with *Add a book or PDF*. The phone plays the recording with the sentence highlighted, and because it's one ordinary audio file it keeps playing with an iPhone screen locked. Making a pack rests between sentences so the computer stays usable, even with the tab in the background.
 
-Not yet: scanned PDFs and phone photos (OCR), web page links, sharing into the app. These are the next steps.
+- **Scans and photos:** text recognition (Tesseract.js) runs on the device; nothing is uploaded. The engine and English data (about 7 MB) come from the app's own site once, then work offline. Page numbers and running headers are dropped, broken words rejoined, paragraphs that run onto the next page joined, and footnotes moved to the end. A typical page takes a few seconds on a computer and longer on a phone; you can stop a long scan and keep the pages read so far.
 
 ## Known limits
 
@@ -30,6 +30,8 @@ Not yet: scanned PDFs and phone photos (OCR), web page links, sharing into the a
 - **iPhone with the screen locked:** the *Device* voice stops when the screen locks (an iOS rule). The neural voices keep playing because the app makes about two minutes of audio ahead and plays it as normal audio. This still needs testing on real iPhones.
 - **Storage on iPhone:** Safari may clear a website's data after 7 days without a visit. Adding the app to the home screen and exporting your library protect you.
 - **Speed:** on Cloudflare the voices can use several processor cores. On GitHub Pages they use one (GitHub can't send the two headers this needs), which is slower but still keeps up on most devices for the *Natural* voices.
+- **Text recognition** reads English only, and works best on straight, sharp, evenly lit pages. Handwriting and sideways pages aren't read well.
+- **Web pages** that need a sign-in or build their text with scripts can't be read; copy their text into *Paste text*.
 - **Equations and unusual layouts** (three columns, sidebars) are handled roughly.
 
 ## The page fetcher (the one bit of server code)
@@ -68,7 +70,7 @@ npm run build      # type-check and build into dist/
 npm run preview    # serve the build
 ```
 
-Optional browser tests (real Chromium): see the top of `tests/e2e/run.mjs` (the main flow) and `tests/e2e/pack.mjs` (make an audio pack on a "computer", play it on a "phone").
+Optional browser tests (real Chromium): see the top of `tests/e2e/run.mjs` (the main flow) and `tests/e2e/pack.mjs` (make an audio pack on a "computer", play it on a "phone") and `tests/e2e/phase2.mjs` (web links, scanned PDFs, photos).
 
 ## How it fits together
 
@@ -79,6 +81,8 @@ src/
   extract.ts        EPUB (JSZip + DOM), PDF (pdf.js + layout pass), plain text -> sentences
   clean.ts          the "sounds right" rules: headers, columns, hyphens, notes, tables, abbreviations
   db.ts             IndexedDB library, positions, audio pack recordings, export/import
+  web.ts            web links: fetch through worker/, keep the article (Readability)
+  ocr.ts            scanned PDFs and photos: text recognition and clean-up
   pack.ts           audio packs: record a range of sentences to MP3 with timings, read a pack back
   tts/
     catalog.ts      the voices and where they download from
@@ -91,7 +95,7 @@ public/
 tests/              unit tests and fixtures; e2e/ browser test
 ```
 
-The voice engines: [onnxruntime-web](https://onnxruntime.ai/), [phonemizer](https://www.npmjs.com/package/phonemizer) (espeak-ng), [kokoro-js](https://www.npmjs.com/package/kokoro-js), and voices from [Piper](https://github.com/rhasspy/piper) and [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Each Piper voice's training data has its own license, named in its model card; check those before any commercial use. The app doesn't bundle any voice: each user's browser downloads it from Hugging Face. Text: [pdf.js](https://mozilla.github.io/pdf.js/), [JSZip](https://stuk.github.io/jszip/). Audio packs: [lamejs](https://www.npmjs.com/package/@breezystack/lamejs) (LGPL-3.0), loaded as its own unchanged file only when a pack is made.
+The voice engines: [onnxruntime-web](https://onnxruntime.ai/), [phonemizer](https://www.npmjs.com/package/phonemizer) (espeak-ng), [kokoro-js](https://www.npmjs.com/package/kokoro-js), and voices from [Piper](https://github.com/rhasspy/piper) and [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Each Piper voice's training data has its own license, named in its model card; check those before any commercial use. The app doesn't bundle any voice: each user's browser downloads it from Hugging Face. Text: [pdf.js](https://mozilla.github.io/pdf.js/), [JSZip](https://stuk.github.io/jszip/). Text recognition: [Tesseract.js](https://github.com/naptha/tesseract.js) and its English data (Apache 2.0), copied into the build by `scripts/copy-ocr.mjs`. Web articles: [Readability](https://github.com/mozilla/readability) (Apache 2.0). Audio packs: [lamejs](https://www.npmjs.com/package/@breezystack/lamejs) (LGPL-3.0), loaded as its own unchanged file only when a pack is made.
 
 ## License
 

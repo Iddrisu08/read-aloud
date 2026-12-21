@@ -71,3 +71,5 @@ dialog select, dialog input, dialog textarea { width: 100%; padding: .5rem; bord
 #packSetup input[type="radio"] { width: auto; margin: 0; }
 #packBar { width: 100%; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
+.status-line { display: flex; align-items: center; gap: .5rem; min-height: 1.2em; }
+.btn.small { padding: .2rem .7rem; font-size: .9rem; }

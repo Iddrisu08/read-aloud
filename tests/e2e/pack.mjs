@@ -33,6 +33,7 @@ ok("asks for a neural voice first", (await pc.textContent("#packEstimate")).incl
 ok("make button disabled without a voice", await pc.isDisabled("#packGo"));
 await pc.click("#packCancel");
 await pc.selectOption("#voiceSel", "piper-lessac");
+await pc.waitForFunction(() => document.querySelector("#status").textContent.startsWith("Getting"), null, { timeout: 20000 });
 await pc.waitForFunction(() => document.querySelector("#status").textContent === "", null, { timeout: 120000 });
 await pc.click("#packBtn");
 const est = await pc.textContent("#packEstimate");

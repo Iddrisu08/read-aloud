@@ -5,6 +5,7 @@ import { Player } from "./player";
 import { availableVoices, VOICES, type VoiceId } from "./tts/catalog";
 import { makePack, readPack, chapterRange, packTitle } from "./pack";
 import { extractWebPage, findUrl } from "./web";
+import { ocrPdf, ocrImages, releaseOcr, type OcrProgress } from "./ocr";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = new URL("./", location.href).href;
@@ -53,13 +54,19 @@ async function addFile(file: File) {
       parsed = pack.doc; recording = pack.audio;
     } else if (/\.epub$/i.test(file.name) || file.type === "application/epub+zip") parsed = await extractEpub(buf);
     else if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
-      const r = await extractPdf(buf, name, undefined, p => (status.textContent = `Reading ${file.name}… ${Math.round(p * 100)}%`));
-      if (r.textPages === 0) throw new Error("This PDF looks scanned (it has no selectable text). Reading scans is coming in the next version.");
-      parsed = r.doc;
-      if (r.textPages < r.pages * 0.5) status.dataset.warn = `${r.pages - r.textPages} pages look scanned and were skipped.`;
+      const r = await extractPdf(buf.slice(0), name, undefined, p => (status.textContent = `Reading ${file.name}… ${Math.round(p * 100)}%`));
+      if (r.textPages < r.pages * 0.5) {
+        // mostly scanned: read every page with text recognition
+        const o = await withOcr(file.name, (progress, signal) => ocrPdf(buf, r.doc.title || name, progress, signal));
+        parsed = o.doc;
+        if (o.stopped) status.dataset.warn = `Stopped: only the first ${o.pages} pages were read.`;
+      } else {
+        parsed = r.doc;
+        if (r.textPages < r.pages) status.dataset.warn = `${r.pages - r.textPages} pages look scanned and were skipped.`;
+      }
     } else if (/\.(txt|md)$/i.test(file.name) || file.type.startsWith("text/")) parsed = extractText(name, await file.text());
     else throw new Error("That file type isn't supported yet. Try an EPUB, a PDF, a text file or an audio pack.");
-    if (!parsed.sentences.length) throw new Error("No readable text was found in this file.");
+    if (!parsed.sentences.length) throw new Error("No readable text was found in this file. If it's a photo or scan, try a sharper, brighter picture taken straight on.");
     const doc: Doc = { ...parsed, id: crypto.randomUUID(), addedAt: Date.now() };
     if (recording) await db.putAudio(doc.id, recording);
     await db.putDoc(doc);
@@ -73,11 +80,48 @@ async function addFile(file: File) {
   }
 }
 
+/** Runs text recognition with a progress line and a Stop button. */
+let ocrAbort: AbortController | undefined;
+async function withOcr<T>(label: string, run: (progress: (p: OcrProgress) => void, signal: AbortSignal) => Promise<T>): Promise<T> {
+  const status = $("libStatus"), stop = $("stopOcr");
+  ocrAbort = new AbortController();
+  stop.hidden = false;
+  status.textContent = `Getting text recognition ready (about 7 MB, once)…`;
+  try {
+    return await run(p => {
+      const left = p.secondsLeft === undefined ? "" : p.secondsLeft < 90 ? `, about ${p.secondsLeft} s left` : `, about ${Math.round(p.secondsLeft / 60)} min left`;
+      status.textContent = `Recognizing text in ${label}: page ${p.page} of ${p.pages}${left}…`;
+    }, ocrAbort.signal);
+  } finally {
+    stop.hidden = true; ocrAbort = undefined;
+    releaseOcr();
+  }
+}
+$("stopOcr").onclick = () => ocrAbort?.abort();
+
+async function addPhotos(files: File[]) {
+  const status = $("libStatus");
+  try {
+    const title = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, "").replace(/^(IMG|PXL|DSC)[_-]?/i, "Photo ") : `Photos (${files.length} pages)`;
+    const r = await withOcr(files.length === 1 ? "the photo" : `${files.length} photos`, (progress, signal) => ocrImages(files, title, progress, signal));
+    if (!r.doc.sentences.length) throw new Error("No text was found in the photo. Try a sharper, brighter picture taken straight on.");
+    const doc: Doc = { ...r.doc, id: crypto.randomUUID(), addedAt: Date.now() };
+    await db.putDoc(doc);
+    status.textContent = r.pages < files.length ? `Stopped: only the first ${r.pages} photos were read.` : "";
+    askPersistentStorage();
+    await renderLibrary();
+    openDoc(doc.id);
+  } catch (e) {
+    status.textContent = (e as Error).message;
+  }
+}
+
 // ---------------- reader ----------------
 async function openDoc(id: string) {
   const d = await db.getDoc(id);
   if (!d) return;
   current = d;
+  rendered = [-1, -1]; // a different book: draw its text afresh
   const p = await db.getProgress(id);
   showReader(true);
   $("title").textContent = d.title;
@@ -152,6 +196,7 @@ player.listen("fallback", v => { voiceSel.value = v; $("speakerRow").hidden = tr
 let voiceRtf = 0.5;
 player.listen("voiceReady", (v, rtf) => {
   voiceRtf = rtf || voiceRtf;
+  if (packDlg.open && !$("packSetup").hidden) packEstimate();
   $("dl").hidden = true;
   db.setSetting("voiceOk:" + v, true);
   if (rtf > 0.9) $("status").textContent = `${VOICES[v].label} is slow on this device (it took ${rtf.toFixed(1)}× real time). If playback stutters, pick the other voice.`;
@@ -353,8 +398,10 @@ $<HTMLDialogElement>("pasteDlg").addEventListener("close", async () => {
 });
 
 $<HTMLInputElement>("fileInput").onchange = e => {
-  const f = (e.target as HTMLInputElement).files?.[0];
-  if (f) addFile(f);
+  const files = Array.from((e.target as HTMLInputElement).files || []);
+  const images = files.filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));
+  if (images.length && images.length === files.length) addPhotos(images.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })));
+  else if (files[0]) addFile(files.find(f => !images.includes(f))!);
   (e.target as HTMLInputElement).value = "";
 };
 

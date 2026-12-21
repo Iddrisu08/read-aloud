@@ -53,7 +53,7 @@ if (!ONLY || ONLY === "web") {
 }
 
 if (!ONLY || ONLY === "ocr") {
-  for (const [file, expect, name] of [["tests/fixtures/scanned_book.pdf", /Every river begins|river|chapter/i, "scanned PDF"], ["tests/fixtures/page_photo.jpg", /river/i, "photo"]]) {
+  for (const [file, expect, name] of [["tests/fixtures/scanned_book.pdf", /Abena Mensah left Kumasi/, "scanned PDF"], ["tests/fixtures/page_photo.jpg", /Kumasi|Tamale/, "photo"]]) {
     if (!fs.existsSync(file)) { ok(`${name}: fixture`, false, file); continue; }
     const t0 = Date.now();
     await page.setInputFiles("#fileInput", file);

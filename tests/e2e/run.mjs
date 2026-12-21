@@ -80,11 +80,13 @@ ok("PDF: footnote moved to Notes at end", pdfText.includes("Hyphenation is used 
 await page.screenshot({ path: OUT + "3-pdf.png" });
 await page.goBack();
 
-// scanned PDF gets a clear message
+// scanned PDF is read with text recognition (more in phase2.mjs)
 await page.waitForSelector("#library:not([hidden])");
 await page.setInputFiles("#fileInput", "tests/fixtures/scanned_book.pdf");
-await page.waitForFunction(() => /looks scanned/.test(document.querySelector("#libStatus").textContent), null, { timeout: 20000 });
-ok("scanned PDF explained", true, `("${await page.textContent("#libStatus")}")`);
+await page.waitForSelector("#reader:not([hidden]) .s", { timeout: 120000 });
+ok("scanned PDF read with text recognition", (await page.textContent("#text")).includes("Kumasi"));
+await page.goBack();
+await page.waitForSelector("#library:not([hidden])");
 await page.screenshot({ path: OUT + "4-library.png" });
 
 // offline: service worker caches the app
