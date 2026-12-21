@@ -27,11 +27,12 @@
         Add a book or PDF
         <input id="fileInput" type="file" accept=".epub,.pdf,.txt,.zip,application/epub+zip,application/pdf,text/plain,application/zip" hidden />
       </label>
+      <button id="linkBtn" class="btn">Web link</button>
       <button id="pasteBtn" class="btn">Paste text</button>
     </section>
     <p id="libStatus" class="status" role="status"></p>
     <ul id="docList" class="docs"></ul>
-    <p id="emptyHint" class="hint">Add an EPUB or a PDF with selectable text, or an audio pack made on your computer. Everything stays on this device: nothing is uploaded.</p>
+    <p id="emptyHint" class="hint">Add an EPUB, a PDF, a photo of a page, a web link, or an audio pack made on your computer. Everything stays on this device: nothing is uploaded.</p>
   </main>
 
   <main id="reader" class="view" hidden>
@@ -82,6 +83,15 @@
       <button id="packShare" class="btn" hidden>Share or AirDrop</button>
       <button id="packGo" class="btn primary">Make it</button>
     </div>
+  </dialog>
+
+  <dialog id="linkDlg">
+    <form method="dialog">
+      <h2>Read a web page</h2>
+      <input id="linkUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://…" />
+      <p class="hint">Paste the page's address. The app keeps the article and skips menus and ads. Pages behind a sign-in can't be read; copy their text into Paste text instead.</p>
+      <div class="dlg-actions"><button value="cancel" class="btn">Cancel</button><button value="ok" class="btn primary">Open</button></div>
+    </form>
   </dialog>
 
   <dialog id="pasteDlg">

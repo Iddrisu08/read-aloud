@@ -1,0 +1,9 @@
+// Cloudflare Workers settings. The app is static files in dist/, served as they are
+// (with public/_headers). worker/index.ts only answers /api/page, which fetches a web page
+// for the app. Free plan: no keys or secrets needed.
+{
+  "name": "read-aloud",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-06-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS" }
+}

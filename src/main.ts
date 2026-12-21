@@ -4,6 +4,7 @@ import { extractEpub, extractPdf, extractText } from "./extract";
 import { Player } from "./player";
 import { availableVoices, VOICES, type VoiceId } from "./tts/catalog";
 import { makePack, readPack, chapterRange, packTitle } from "./pack";
+import { extractWebPage, findUrl } from "./web";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = new URL("./", location.href).href;
@@ -26,7 +27,8 @@ async function renderLibrary() {
     li.innerHTML = `<button class="doc"><span class="doc-title"></span><span class="doc-meta"></span><span class="bar"><span style="width:${pct}%"></span></span></button><button class="icon del" aria-label="Remove">✕</button>`;
     li.querySelector(".doc-title")!.textContent = d.title;
     const left = d.pack ? Math.max(1, Math.round((d.pack.duration - d.pack.times[p]) / 60)) : minutes(d.sentences.slice(p));
-    li.querySelector(".doc-meta")!.textContent = `${d.pack ? "AUDIO" : d.kind.toUpperCase()} · ${pct}% · about ${left} min left`;
+    const kind = d.pack ? "AUDIO" : d.source ? new URL(d.source).hostname.replace(/^www\./, "") : d.kind.toUpperCase();
+    li.querySelector(".doc-meta")!.textContent = `${kind} · ${pct}% · about ${left} min left`;
     (li.querySelector(".doc") as HTMLButtonElement).onclick = () => openDoc(d.id);
     (li.querySelector(".del") as HTMLButtonElement).onclick = async () => {
       if (confirm(`Remove “${d.title}” from this device?`)) { await db.deleteDoc(d.id); renderLibrary(); }
@@ -307,12 +309,41 @@ $("packShare").onclick = async () => {
   catch (e) { if ((e as Error).name !== "AbortError") $("packDoneText").textContent = `Sharing didn't work (${(e as Error).message}). Use Download instead.`; }
 };
 
+// ---------------- web links ----------------
+async function addLink(url: string) {
+  const status = $("libStatus");
+  status.textContent = `Opening ${new URL(url).hostname}…`;
+  try {
+    const parsed = await extractWebPage(url);
+    const doc: Doc = { ...parsed, id: crypto.randomUUID(), addedAt: Date.now() };
+    await db.putDoc(doc);
+    status.textContent = "";
+    askPersistentStorage();
+    await renderLibrary();
+    openDoc(doc.id);
+  } catch (e) {
+    status.textContent = (e as Error).message;
+  }
+}
+
+$("linkBtn").onclick = () => { $<HTMLInputElement>("linkUrl").value = ""; $<HTMLDialogElement>("linkDlg").showModal(); };
+$<HTMLDialogElement>("linkDlg").addEventListener("close", () => {
+  const dlg = $<HTMLDialogElement>("linkDlg");
+  const url = findUrl($<HTMLInputElement>("linkUrl").value);
+  if (dlg.returnValue !== "ok") return;
+  if (!url) { $("libStatus").textContent = "That doesn't look like a web address."; return; }
+  addLink(url);
+});
+
 // paste text
 $("pasteBtn").onclick = () => $<HTMLDialogElement>("pasteDlg").showModal();
 $<HTMLDialogElement>("pasteDlg").addEventListener("close", async () => {
   const dlg = $<HTMLDialogElement>("pasteDlg");
   const text = $<HTMLTextAreaElement>("pasteText").value.trim();
   if (dlg.returnValue !== "ok" || !text) return;
+  // a pasted link on its own opens the page
+  const link = findUrl(text);
+  if (link && text.length < 400 && text.replace(/\s+/g, " ").length - link.length < 80) { $<HTMLTextAreaElement>("pasteText").value = ""; addLink(link); return; }
   const title = $<HTMLInputElement>("pasteTitle").value.trim() || text.slice(0, 40).replace(/\s+\S*$/, "") + "…";
   const parsed = extractText(title, text);
   const doc: Doc = { ...parsed, id: crypto.randomUUID(), addedAt: Date.now() };
@@ -378,7 +409,12 @@ function fillDeviceVoices() {
     if (v !== "device") player.setVoice(v); // already downloaded: loads from this device
   }
   $("aboutLine").textContent = `Version ${__APP_VERSION__}. ${self.crossOriginIsolated ? "Voices can use several processor cores here." : "Voices use one processor core on this host."} No tracking, no accounts.`;
-  renderLibrary();
+  await renderLibrary();
+  // shared into the app from another app (Android's share menu)
+  const q = new URLSearchParams(location.search);
+  const shared = findUrl([q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join(" "));
+  if (q.has("share")) history.replaceState(null, "", location.pathname);
+  if (shared) addLink(shared);
   if ("serviceWorker" in navigator && import.meta.env.PROD) navigator.serviceWorker.register("./sw.js");
 })();
 

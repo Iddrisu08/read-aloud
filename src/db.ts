@@ -4,7 +4,7 @@ export interface Chapter { title: string; index: number }
 export interface Doc {
   id: string;
   title: string;
-  kind: "epub" | "pdf" | "text" | "pack";
+  kind: "epub" | "pdf" | "text" | "pack" | "web" | "scan" | "photo";
   addedAt: number;
   sentences: string[];
   chapters: Chapter[];
@@ -12,6 +12,8 @@ export interface Doc {
   paragraphs: number[];
   /** Audio packs only: the recording's voice and when each sentence starts (seconds). */
   pack?: { voice: string; times: number[]; duration: number };
+  /** Web pages: the address it came from. */
+  source?: string;
 }
 export interface Progress { id: string; sentence: number; updatedAt: number }
 
