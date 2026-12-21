@@ -29,7 +29,7 @@ await page.goto(URL_);
 if (!ONLY || ONLY === "web") {
   await page.click("#linkBtn");
   await page.fill("#linkUrl", "https://news.example.com/rivers");
-  await page.click("#linkDlg button[value=ok]");
+  await page.press("#linkUrl", "Enter");
   await page.waitForSelector("#reader:not([hidden]) .s", { timeout: 20000 });
   const text = await page.textContent("#text");
   ok("web link opens the article", text.includes("water goes downhill"), `(title "${await page.textContent("#title")}")`);

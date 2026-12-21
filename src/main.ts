@@ -371,6 +371,8 @@ async function addLink(url: string) {
   }
 }
 
+// pressing Enter in the address box opens the page too
+$<HTMLInputElement>("linkUrl").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $<HTMLDialogElement>("linkDlg").close("ok"); } });
 $("linkBtn").onclick = () => { $<HTMLInputElement>("linkUrl").value = ""; $<HTMLDialogElement>("linkDlg").showModal(); };
 $<HTMLDialogElement>("linkDlg").addEventListener("close", () => {
   const dlg = $<HTMLDialogElement>("linkDlg");
