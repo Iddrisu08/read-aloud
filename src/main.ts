@@ -40,7 +40,8 @@ async function renderLibrary() {
     cont.innerHTML = `<span class="label">Continue listening</span><span class="ctitle"></span><span class="cmeta"></span>
       <button class="cplay" aria-label="Play">${PLAY}</button><span class="cbar"><span style="width:${pctOf(last, p)}%"></span></span>`;
     cont.querySelector(".ctitle")!.textContent = last.title;
-    cont.querySelector(".cmeta")!.textContent = [ch?.title, `${minutesLeft(last, p)} min left`].filter(Boolean).join(" · ");
+    const chTitle = ch && ch.title.toLowerCase() !== last.title.toLowerCase() ? ch.title : "";
+    cont.querySelector(".cmeta")!.textContent = [chTitle, `${minutesLeft(last, p)} min left`].filter(Boolean).join(" · ");
     cont.querySelector<HTMLButtonElement>(".cplay")!.onclick = async () => { player.unlock(); await openDoc(last.id); player.play(); };
     cont.onclick = e => { if (!(e.target as HTMLElement).closest(".cplay")) openDoc(last.id); };
   }
