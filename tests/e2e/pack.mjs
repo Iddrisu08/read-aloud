@@ -85,7 +85,7 @@ const where = await pp.$eval(".s.on", e => e.dataset.i);
 await pp.reload();
 await pp.waitForSelector(".doc");
 const meta = await pp.textContent(".doc-meta");
-ok("library lists it as audio", meta.startsWith("AUDIO"), `("${meta}")`);
+ok("library lists it as audio", meta.startsWith("Audio"), `("${meta}")`);
 await pp.click(".doc");
 await pp.waitForSelector(".s.on");
 ok("resumes where you stopped", (await pp.$eval(".s.on", e => e.dataset.i)) === where);

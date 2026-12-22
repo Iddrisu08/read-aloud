@@ -18,7 +18,7 @@ export interface VoiceInfo {
 const PIPER = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/";
 
 export const VOICES: Record<VoiceId, VoiceInfo> = {
-  device: { id: "device", label: "Device voice", short: "Device", note: "Instant, no download. Stops when an iPhone screen locks.", engine: "device", bytes: 0 },
+  device: { id: "device", label: "Device voice", short: "Device voice", note: "Instant, no download. Stops when an iPhone screen locks.", engine: "device", bytes: 0 },
   "piper-lessac": {
     id: "piper-lessac", label: "Natural voice (Lessac)", short: "Natural", note: "61 MB once. Keeps up on most phones.", engine: "piper", bytes: 63_150_000,
     files: [PIPER + "lessac/medium/en_US-lessac-medium.onnx", PIPER + "lessac/medium/en_US-lessac-medium.onnx.json"],

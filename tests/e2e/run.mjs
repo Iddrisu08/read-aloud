@@ -24,7 +24,7 @@ page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
 page.on("dialog", d => d.accept());
 
 await page.goto(URL_);
-ok("page loads", await page.isVisible("text=Add a book or PDF"));
+ok("page loads", await page.isVisible("text=Add a book, PDF or photo"));
 ok("cross-origin isolated (multi-core voices)", await page.evaluate(() => self.crossOriginIsolated));
 await page.screenshot({ path: OUT + "1-library-empty.png" });
 
@@ -93,7 +93,7 @@ await page.screenshot({ path: OUT + "4-library.png" });
 await page.waitForTimeout(1500);
 await ctx.setOffline(true);
 await page.reload();
-ok("app opens offline after first visit", await page.isVisible("text=Add a book or PDF"));
+ok("app opens offline after first visit", await page.isVisible("text=Add a book, PDF or photo"));
 await ctx.setOffline(false);
 
 console.log(log.join("\n"));

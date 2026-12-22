@@ -12,8 +12,13 @@ const BASE = new URL("./", location.href).href;
 const player = new Player(BASE);
 let current: Doc | undefined;
 const WINDOW = 150; // sentences rendered on each side of the current one
+const SVG = (d: string, fill = false) => `<svg viewBox="0 0 24 24" width="24" height="24" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true">${d}</svg>`;
+const PLAY = SVG('<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/>', true);
+const PAUSE = SVG('<rect x="5.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14" y="4" width="4.5" height="16" rx="1.2"/>', true);
 
 // ---------------- library ----------------
+const KIND: Record<Doc["kind"], string> = { epub: "Book", pdf: "PDF", text: "Text", pack: "Audio", web: "Web", scan: "Scan", photo: "Photos" };
+
 async function renderLibrary() {
   const [docs, progress] = await Promise.all([db.allDocs(), db.allProgress()]);
   const pos = new Map(progress.map(p => [p.id, p]));
@@ -21,30 +26,76 @@ async function renderLibrary() {
   const list = $("docList");
   list.replaceChildren();
   $("emptyHint").hidden = docs.length > 0;
+  const search = $<HTMLInputElement>("search");
+  search.hidden = docs.length < 6;
+  const q = search.hidden ? "" : search.value.trim().toLowerCase();
+
+  // the book you were last listening to, one tap from playing again
+  const last = docs.find(d => pos.has(d.id));
+  const cont = $("continue");
+  cont.hidden = !last || !!q;
+  if (last) {
+    const p = pos.get(last.id)!.sentence;
+    const ch = [...last.chapters].reverse().find(c => c.index <= p);
+    cont.innerHTML = `<span class="label">Continue listening</span><span class="ctitle"></span><span class="cmeta"></span>
+      <button class="cplay" aria-label="Play">${PLAY}</button><span class="cbar"><span style="width:${pctOf(last, p)}%"></span></span>`;
+    cont.querySelector(".ctitle")!.textContent = last.title;
+    cont.querySelector(".cmeta")!.textContent = [ch?.title, `${minutesLeft(last, p)} min left`].filter(Boolean).join(" · ");
+    cont.querySelector<HTMLButtonElement>(".cplay")!.onclick = async () => { player.unlock(); await openDoc(last.id); player.play(); };
+    cont.onclick = e => { if (!(e.target as HTMLElement).closest(".cplay")) openDoc(last.id); };
+  }
+
   for (const d of docs) {
+    if (q && !d.title.toLowerCase().includes(q)) continue;
     const p = pos.get(d.id)?.sentence ?? 0;
-    const pct = Math.round((p / Math.max(1, d.sentences.length - 1)) * 100);
+    const pct = pctOf(d, p);
     const li = document.createElement("li");
-    li.innerHTML = `<button class="doc"><span class="doc-title"></span><span class="doc-meta"></span><span class="bar"><span style="width:${pct}%"></span></span></button><button class="icon del" aria-label="Remove">✕</button>`;
+    li.innerHTML = `<button class="doc"><span class="doc-title"></span><span class="doc-meta"></span><span class="bar"><span style="width:${pct}%"></span></span></button><button class="icon more-btn" aria-label="Details">⋯</button>`;
     li.querySelector(".doc-title")!.textContent = d.title;
-    const left = d.pack ? Math.max(1, Math.round((d.pack.duration - d.pack.times[p]) / 60)) : minutes(d.sentences.slice(p));
-    const kind = d.pack ? "AUDIO" : d.source ? new URL(d.source).hostname.replace(/^www\./, "") : d.kind.toUpperCase();
-    li.querySelector(".doc-meta")!.textContent = `${kind} · ${pct}% · about ${left} min left`;
+    const kind = d.source ? new URL(d.source).hostname.replace(/^www\./, "") : KIND[d.kind] ?? d.kind;
+    const state = !pos.has(d.id) ? "New" : pct >= 99 ? "Finished" : `${pct}% · ${minutesLeft(d, p)} min left`;
+    li.querySelector(".doc-meta")!.textContent = `${kind} · ${state}`;
     (li.querySelector(".doc") as HTMLButtonElement).onclick = () => openDoc(d.id);
-    (li.querySelector(".del") as HTMLButtonElement).onclick = async () => {
-      if (confirm(`Remove “${d.title}” from this device?`)) { await db.deleteDoc(d.id); renderLibrary(); }
-    };
+    (li.querySelector(".more-btn") as HTMLButtonElement).onclick = () => editDoc(d);
     list.appendChild(li);
   }
+  if (q && !list.children.length) list.innerHTML = `<li class="hint" style="padding:.75rem;border:0;background:none">Nothing matches.</li>`;
+}
+$("search").addEventListener("input", () => renderLibrary());
+
+function pctOf(d: Doc, p: number) { return Math.round((p / Math.max(1, d.sentences.length - 1)) * 100); }
+function minutesLeft(d: Doc, p: number, speed = 1) {
+  const secs = d.pack ? d.pack.duration - d.pack.times[Math.min(p, d.pack.times.length - 1)] : d.sentences.slice(p).reduce((n, s) => n + s.length, 0) / 14;
+  return Math.max(1, Math.round(secs / speed / 60));
 }
 
-function minutes(ss: string[]) { return Math.max(1, Math.round(ss.reduce((n, s) => n + s.length, 0) / 14 / 60)); }
+/** Rename or remove a book. */
+function editDoc(d: Doc) {
+  const dlg = $<HTMLDialogElement>("docDlg");
+  $<HTMLInputElement>("docTitle").value = d.title;
+  $("docInfo").textContent = `${KIND[d.kind] ?? d.kind}${d.source ? ` from ${new URL(d.source).hostname}` : ""}, added ${new Date(d.addedAt).toLocaleDateString()}, ${d.sentences.length} sentences.`;
+  dlg.onclose = async () => {
+    if (dlg.returnValue === "save") {
+      const t = $<HTMLInputElement>("docTitle").value.trim();
+      if (t && t !== d.title) { await db.putDoc({ ...d, title: t }); renderLibrary(); }
+    } else if (dlg.returnValue === "remove" && confirm(`Remove “${d.title}” from this device?`)) {
+      await db.deleteDoc(d.id); renderLibrary();
+    }
+  };
+  dlg.showModal();
+}
+
+/** "two_column-paper (final)" -> "Two column paper (final)" */
+function niceName(file: string) {
+  const n = file.replace(/\.[^.]+$/, "").replace(/[_]+|(?<=\w)-(?=\w)/g, " ").replace(/\s+/g, " ").trim();
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
 
 async function addFile(file: File) {
   const status = $("libStatus");
   status.textContent = `Reading ${file.name}…`;
   try {
-    const name = file.name.replace(/\.[^.]+$/, "");
+    const name = niceName(file.name);
     const buf = await file.arrayBuffer();
     let parsed: Omit<Doc, "id" | "addedAt">;
     let recording: Blob | undefined;
@@ -102,7 +153,7 @@ $("stopOcr").onclick = () => ocrAbort?.abort();
 async function addPhotos(files: File[]) {
   const status = $("libStatus");
   try {
-    const title = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, "").replace(/^(IMG|PXL|DSC)[_-]?/i, "Photo ") : `Photos (${files.length} pages)`;
+    const title = files.length === 1 ? niceName(files[0].name.replace(/^(IMG|PXL|DSC)[_-]?/i, "Photo ")) : `Photos (${files.length} pages)`;
     const r = await withOcr(files.length === 1 ? "the photo" : `${files.length} photos`, (progress, signal) => ocrImages(files, title, progress, signal));
     if (!r.doc.sentences.length) throw new Error("No text was found in the photo. Try a sharper, brighter picture taken straight on.");
     const doc: Doc = { ...r.doc, id: crypto.randomUUID(), addedAt: Date.now() };
@@ -127,7 +178,11 @@ async function openDoc(id: string) {
   $("title").textContent = d.title;
   $("tocBtn").hidden = d.chapters.length < 2;
   $("packBtn").hidden = !!d.pack;
+  $("lookBtn").hidden = false;
   voiceSel.hidden = !!d.pack;
+  const seek = $<HTMLInputElement>("seek");
+  seek.max = String(Math.max(0, d.sentences.length - 1));
+  following = true; $("followBtn").hidden = true;
   let recording: Blob | undefined;
   if (d.pack) {
     recording = await db.getAudio(d.id);
@@ -151,7 +206,9 @@ function renderText(center: number) {
   for (let i = lo; i < hi; i++) {
     if (!para || paraStarts.has(i)) { para = document.createElement(chapterStarts.has(i) ? "h2" : "p"); art.appendChild(para); }
     const s = document.createElement("span");
-    s.className = "s"; s.dataset.i = String(i); s.textContent = current.sentences[i] + " ";
+    s.className = "s"; s.dataset.i = String(i);
+    // headings get a full stop so the voice pauses; it isn't shown
+    s.textContent = (para.tagName === "H2" ? current.sentences[i].replace(/\.$/, "") : current.sentences[i]) + " ";
     para.appendChild(s);
   }
   if (hi < current.sentences.length) art.appendChild(moreBtn("Show more", hi));
@@ -170,20 +227,54 @@ function highlight(i: number, scroll = true) {
   document.querySelector(".s.on")?.classList.remove("on");
   const el = document.querySelector<HTMLElement>(`.s[data-i="${i}"]`);
   el?.classList.add("on");
-  if (scroll && el) el.scrollIntoView({ block: "center", behavior: document.hidden ? "auto" : "smooth" });
+  if (scroll && el && following) {
+    programmaticScroll = Date.now();
+    el.scrollIntoView({ block: "center", behavior: document.hidden ? "auto" : "smooth" });
+  }
+  if (!following) $("followBtn").hidden = !player.playing;
 }
+
+// ---------------- follow along ----------------
+// Scrolling by hand stops the page jumping to the voice; a button brings you back.
+let following = true, programmaticScroll = 0;
+const stopFollowing = () => { if (current && Date.now() - programmaticScroll > 900) { following = false; $("followBtn").hidden = !player.playing; } };
+window.addEventListener("wheel", stopFollowing, { passive: true });
+window.addEventListener("touchmove", e => { if (!(e.target as HTMLElement).closest(".player, dialog")) stopFollowing(); }, { passive: true });
+$("followBtn").onclick = () => { following = true; $("followBtn").hidden = true; highlight(player.index); };
+
+// ---------------- where you are ----------------
+function updateWhere(i: number) {
+  if (!current) return;
+  const seek = $<HTMLInputElement>("seek");
+  if (document.activeElement !== seek) seek.value = String(i);
+  seek.style.setProperty("--pct", `${pctOf(current, i)}%`);
+  const ch = [...current.chapters].reverse().find(c => c.index <= i);
+  $("whereChapter").textContent = ch?.title || current.title;
+  $("whereLeft").textContent = `${pctOf(current, i)}% · ${minutesLeft(current, i, player.speed)} min left`;
+}
+const seekEl = $<HTMLInputElement>("seek");
+seekEl.addEventListener("input", () => {
+  if (!current) return;
+  const i = Number(seekEl.value);
+  const ch = [...current.chapters].reverse().find(c => c.index <= i);
+  $("whereChapter").textContent = ch?.title || current.sentences[i].slice(0, 60);
+  $("whereLeft").textContent = `${pctOf(current, i)}%`;
+});
+seekEl.addEventListener("change", () => { following = true; player.jumpTo(Number(seekEl.value)); seekEl.blur(); });
 
 let saveTimer: number | undefined;
 player.listen("sentence", i => {
   highlight(i);
+  updateWhere(i);
   if (!current) return;
   const id = current.id;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => db.putProgress({ id, sentence: i, updatedAt: Date.now() }), 400);
 });
 player.listen("state", playing => {
-  $("playBtn").textContent = playing ? "❚❚" : "▶";
+  $("playBtn").innerHTML = playing ? PAUSE : PLAY;
   $("playBtn").setAttribute("aria-label", playing ? "Pause" : "Play");
+  if (!playing) $("followBtn").hidden = true;
 });
 player.listen("status", t => ($("status").textContent = t));
 player.listen("error", t => ($("status").textContent = t));
@@ -204,13 +295,14 @@ player.listen("voiceReady", (v, rtf) => {
 
 $("text").addEventListener("click", e => {
   const s = (e.target as HTMLElement).closest<HTMLElement>(".s");
-  if (s) player.jumpTo(Number(s.dataset.i));
+  if (s) { following = true; $("followBtn").hidden = true; player.jumpTo(Number(s.dataset.i)); }
 });
 
 function showReader(on: boolean) {
   $("library").hidden = on; $("reader").hidden = !on; $("player").hidden = !on;
   $("back").hidden = !on; $("tocBtn").hidden = !on || (current?.chapters.length ?? 0) < 2;
   $("packBtn").hidden = !on || !!current?.pack;
+  $("lookBtn").hidden = !on;
   if (!on) { player.pause(); $("title").textContent = "Read Aloud"; current = undefined; renderLibrary(); }
 }
 
@@ -225,7 +317,7 @@ window.addEventListener("popstate", () => { if (!$("reader").hidden) showReader(
 
 const speedSel = $<HTMLSelectElement>("speedSel");
 for (const s of [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]) speedSel.add(new Option(`${s}×`, String(s)));
-speedSel.onchange = () => { player.setSpeed(Number(speedSel.value)); db.setSetting("speed", Number(speedSel.value)); };
+speedSel.onchange = () => { player.setSpeed(Number(speedSel.value)); db.setSetting("speed", Number(speedSel.value)); updateWhere(player.index); };
 $<HTMLSelectElement>("sleepSel").onchange = e => {
   const v = (e.target as HTMLSelectElement).value;
   player.setSleep(v === "chapter" ? "chapter" : Number(v));
@@ -245,14 +337,101 @@ voiceSel.onchange = async () => {
 
 $("tocBtn").onclick = () => {
   const ul = $("tocList"); ul.replaceChildren();
-  for (const c of current?.chapters ?? []) {
+  const chs = current?.chapters ?? [];
+  const here = [...chs].reverse().find(c => c.index <= player.index);
+  let on: HTMLElement | undefined;
+  for (const c of chs) {
     const li = document.createElement("li"); const b = document.createElement("button");
     b.className = "btn link"; b.textContent = c.title;
-    b.onclick = () => { player.jumpTo(c.index); $<HTMLDialogElement>("tocDlg").close(); };
+    if (c === here) { b.classList.add("on"); b.setAttribute("aria-current", "true"); on = b; }
+    b.onclick = () => { following = true; player.jumpTo(c.index); $<HTMLDialogElement>("tocDlg").close(); };
     li.appendChild(b); ul.appendChild(li);
   }
   $<HTMLDialogElement>("tocDlg").showModal();
+  on?.scrollIntoView({ block: "center" });
 };
+
+// ---------------- text size and colours ----------------
+const LOOK_DEFAULTS: Record<string, string> = { size: "m", theme: "auto", font: "serif", spacing: "normal" };
+function applyLook(prefs: Record<string, string>) {
+  for (const [k, v] of Object.entries(prefs)) {
+    document.documentElement.dataset[k] = v;
+    for (const b of document.querySelectorAll<HTMLButtonElement>(`.seg[data-pref="${k}"] button`)) b.setAttribute("aria-pressed", String(b.dataset.v === v));
+  }
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg || "#1f2a44");
+}
+let look = { ...LOOK_DEFAULTS };
+for (const seg of document.querySelectorAll<HTMLElement>(".seg")) {
+  seg.onclick = e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
+    if (!b) return;
+    look = { ...look, [seg.dataset.pref!]: b.dataset.v! };
+    applyLook(look);
+    db.setSetting("look", look);
+    if (current) highlight(player.index);
+  };
+}
+$("lookBtn").onclick = () => $<HTMLDialogElement>("lookDlg").showModal();
+
+// ---------------- keyboard (computers) ----------------
+document.addEventListener("keydown", e => {
+  if (!current || $("reader").hidden || document.querySelector("dialog[open]")) return;
+  const t = e.target as HTMLElement;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.id !== "seek") return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const speeds = [...speedSel.options].map(o => Number(o.value));
+  const nudge = (d: number) => { const i = speeds.indexOf(player.speed); const n = speeds[Math.max(0, Math.min(speeds.length - 1, i + d))]; speedSel.value = String(n); speedSel.onchange?.(new Event("change")); $("status").textContent = `Speed ${n}×`; };
+  if (e.key === " " || e.key === "k") { e.preventDefault(); player.toggle(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); following = true; e.shiftKey ? player.skipSeconds(30) : player.next(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); following = true; e.shiftKey ? player.skipSeconds(-30) : player.prev(); }
+  else if (e.key === "+" || e.key === "=") nudge(1);
+  else if (e.key === "-" || e.key === "_") nudge(-1);
+  else if (e.key === "Escape") history.back();
+});
+
+// ---------------- drag and drop (computers) ----------------
+let dragDepth = 0;
+window.addEventListener("dragenter", e => { if (e.dataTransfer?.types.includes("Files")) { dragDepth++; $("drop").hidden = false; } });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop").hidden = true; } });
+window.addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+window.addEventListener("drop", e => {
+  e.preventDefault(); dragDepth = 0; $("drop").hidden = true;
+  const files = Array.from(e.dataTransfer?.files || []);
+  if (!files.length) { const u = findUrl(e.dataTransfer?.getData("text/uri-list") || e.dataTransfer?.getData("text") || ""); if (u) { if (current) history.back(); addLink(u); } return; }
+  if (current) history.back();
+  handleFiles(files);
+});
+
+// ---------------- first visit ----------------
+$("sampleBtn").onclick = async () => {
+  const doc: Doc = { ...extractText("Welcome to Read Aloud", SAMPLE), id: crypto.randomUUID(), addedAt: Date.now() };
+  await db.putDoc(doc);
+  await renderLibrary();
+  player.unlock();
+  await openDoc(doc.id);
+  player.play();
+};
+const SAMPLE = `Welcome to Read Aloud
+
+This is a short sample, so you can hear how it works. The sentence being read is highlighted, and the page follows along. Tap any sentence to jump straight to it.
+
+Use the slider below to move through a whole book, and the buttons to go back or forward thirty seconds. You can change the speed, and set a sleep timer for listening in bed.
+
+Pick a voice at the bottom. The device voice starts at once. The Natural voices sound much better: they download once, about sixty megabytes, and then work without the internet. On a computer, the Best voice sounds better still.
+
+Tap the letters at the top to change the text size, the colours and the font. Your place in every book is saved, so you can stop at any time and carry on later.
+
+When you're ready, go back and add a book, a PDF, a photo of a page or a web link.`;
+
+// iPhone and iPad: suggest adding to the Home Screen, once, outside the installed app
+(async () => {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const installed = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia("(display-mode: standalone)").matches;
+  if (!ios || installed || (await db.getSetting("installHintClosed"))) return;
+  $("installHint").hidden = false;
+  $("installClose").onclick = () => { $("installHint").hidden = true; db.setSetting("installHintClosed", true); };
+})();
 
 // ---------------- save as audio (audio packs) ----------------
 const packDlg = $<HTMLDialogElement>("packDlg");
@@ -400,12 +579,14 @@ $<HTMLDialogElement>("pasteDlg").addEventListener("close", async () => {
 });
 
 $<HTMLInputElement>("fileInput").onchange = e => {
-  const files = Array.from((e.target as HTMLInputElement).files || []);
+  handleFiles(Array.from((e.target as HTMLInputElement).files || []));
+  (e.target as HTMLInputElement).value = "";
+};
+function handleFiles(files: File[]) {
   const images = files.filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name));
   if (images.length && images.length === files.length) addPhotos(images.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })));
   else if (files[0]) addFile(files.find(f => !images.includes(f))!);
-  (e.target as HTMLInputElement).value = "";
-};
+}
 
 // settings
 $("menuBtn").onclick = () => { fillDeviceVoices(); $<HTMLDialogElement>("menuDlg").showModal(); };
@@ -438,6 +619,9 @@ function fillDeviceVoices() {
 // ---------------- start ----------------
 (async () => {
   if (location.hash === "#read") history.replaceState(null, "", location.pathname); // a reload starts at the library
+  look = { ...LOOK_DEFAULTS, ...((await db.getSetting<Record<string, string>>("look")) ?? {}) };
+  applyLook(look);
+  $("playBtn").innerHTML = PLAY;
   player.speed = (await db.getSetting<number>("speed")) ?? 1;
   speedSel.value = String(player.speed);
   player.speaker = (await db.getSetting<string>("speaker")) ?? "af_heart";

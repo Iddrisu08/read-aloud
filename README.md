@@ -5,7 +5,7 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 - **Live:** [read-aloud.iddrisrazak2017.workers.dev](https://read-aloud.iddrisrazak2017.workers.dev/) (main, Cloudflare) · [iddrisu08.github.io/read-aloud](https://iddrisu08.github.io/read-aloud/) (backup)
 - Works on iPhone, Android, Windows and Mac. Add it to your home screen to use it like an app, offline too.
 
-## What works today (version 0.3)
+## What works today (version 0.4)
 
 - **Add:** EPUB books (DRM-free), PDFs (scanned ones too), **photos of pages** (pick several at once, or take them with the camera), `.txt` files, pasted text, or a **web link** (the app keeps the article and skips menus, ads and comments, using Mozilla Readability, the engine behind Firefox Reader View). On Android, once the app is installed, you can share a link straight into it.
 - **Cleaned for listening:** running headers, footers and page numbers are dropped; two-column pages are read in order; words broken across lines are rejoined; citations like `[12]` and `(Smith et al., 2021)` are skipped; footnotes are moved to a "Notes" section at the end; tables are read as sentences; equations are announced instead of read as symbols; "Chapter IV" becomes "Chapter 4"; abbreviations like "Dr." and "$2.3M" are spoken properly.
@@ -15,11 +15,16 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
   - *Best* (Kokoro): shown only on computers whose browser has WebGPU (not on phones or tablets, which run out of memory). About 330 MB once. It works the graphics chip hard; if a quick speed check shows the device can't keep up, the app switches to *Natural* by itself.
   - While a neural voice downloads, the device voice keeps reading, and the new voice takes over at the next sentence.
 - **Playback:** play/pause, back/forward 30 seconds, previous/next sentence, tap any sentence to jump there, speed 0.75–3×, sleep timer (minutes or end of chapter), lock-screen and headphone controls.
-- **Read along:** the current sentence is highlighted and kept on screen.
+- **Read along:** the current sentence is highlighted and kept on screen. Scroll away by hand and the page stops following; *Back to the reading spot* returns.
+- **Where you are:** a slider moves through the whole text, with the chapter name, the percentage and the time left at your speed.
+- **Text and colours (Aa):** four text sizes; Auto, Light, Sepia or Dark colours; Book, Clean or Easy read fonts; three line spacings. Kept between visits.
+- **Library:** a *Continue listening* card plays the last book from where you stopped with one tap; search appears once there are six or more items; ⋯ renames or removes an item. New visitors get a short spoken sample that explains the app.
+- **On a computer:** drag files or links onto the window; Space plays or pauses, ← and → move a sentence, Shift with ← or → moves 30 seconds, + and − change the speed, Escape goes back.
+- **iPhone:** a one-time tip explains Add to Home Screen (full screen and offline).
 - **Remembers:** your place in every book, your voice and speed. The library is stored on the device (IndexedDB).
 - **Move between devices:** Settings > Export library saves one file; Import it on another device. Audio packs aren't in that file (they're large); move the pack file itself.
 - **Chapters:** from the EPUB headings or the PDF's own outline.
-- **Best voice on a phone (audio packs):** on a computer, open a book, pick a voice, and tap ⤓ (Save as audio). The app records the chapter or the whole book into one `.readaloud.zip` file (an MP3 plus the text and timings, about 0.5 MB a minute). Send it to the phone (AirDrop on a Mac), then add it with *Add a book or PDF*. The phone plays the recording with the sentence highlighted, and because it's one ordinary audio file it keeps playing with an iPhone screen locked. Making a pack rests between sentences so the computer stays usable, even with the tab in the background.
+- **Best voice on a phone (audio packs):** on a computer, open a book, pick a voice, and tap ⤓ (Save as audio). The app records the chapter or the whole book into one `.readaloud.zip` file (an MP3 plus the text and timings, about 0.5 MB a minute). Send it to the phone (AirDrop on a Mac), then add it with *Add a book, PDF or photo*. The phone plays the recording with the sentence highlighted, and because it's one ordinary audio file it keeps playing with an iPhone screen locked. Making a pack rests between sentences so the computer stays usable, even with the tab in the background.
 
 - **Scans and photos:** text recognition (Tesseract.js) runs on the device; nothing is uploaded. The engine and English data (about 7 MB) come from the app's own site once, then work offline. Page numbers and running headers are dropped, broken words rejoined, paragraphs that run onto the next page joined, and footnotes moved to the end. A typical page takes a few seconds on a computer and longer on a phone; you can stop a long scan and keep the pages read so far.
 
@@ -70,7 +75,7 @@ npm run build      # type-check and build into dist/
 npm run preview    # serve the build
 ```
 
-Optional browser tests (real Chromium): see the top of `tests/e2e/run.mjs` (the main flow) and `tests/e2e/pack.mjs` (make an audio pack on a "computer", play it on a "phone") and `tests/e2e/phase2.mjs` (web links, scanned PDFs, photos).
+Optional browser tests (real Chromium): see the top of `tests/e2e/run.mjs` (the main flow) and `tests/e2e/pack.mjs` (make an audio pack on a "computer", play it on a "phone") and `tests/e2e/phase2.mjs` (web links, scanned PDFs, photos) and `tests/e2e/ux.mjs` (sample, slider, text settings, follow-along, keyboard, drag and drop, rename).
 
 ## How it fits together
 

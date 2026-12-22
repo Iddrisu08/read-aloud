@@ -260,6 +260,14 @@ export class Player {
   }
 
   // ---------------- playing ----------------
+  /** Call straight from a tap, before any waiting: lets a later play() make sound on iPhone. */
+  unlock() {
+    if (this.audio.src) return;
+    this.audio.dataset.kind = "silent";
+    this.audio.src = URL.createObjectURL(SILENT_WAV);
+    this.audio.play().catch(() => {});
+  }
+
   /** Call from a tap: unlocks audio on iPhone, which only allows sound that starts from a tap. */
   async play() {
     if (!this.doc) return;

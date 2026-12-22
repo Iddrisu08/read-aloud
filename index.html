@@ -14,39 +14,59 @@
 </head>
 <body>
   <header class="top">
-    <button id="back" class="icon" aria-label="Back to library" hidden>‹</button>
+    <button id="back" class="icon" aria-label="Back to library" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
     <h1 id="title">Read Aloud</h1>
-    <button id="packBtn" class="icon" aria-label="Save as audio for your phone" title="Save as audio for your phone" hidden>⤓</button>
-    <button id="tocBtn" class="icon" aria-label="Chapters" hidden>☰</button>
-    <button id="menuBtn" class="icon" aria-label="Settings">⚙</button>
+    <button id="lookBtn" class="icon" aria-label="Text size and colours" title="Text size and colours" hidden><span class="aa">Aa</span></button>
+    <button id="packBtn" class="icon" aria-label="Save as audio for your phone" title="Save as audio for your phone" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg></button>
+    <button id="tocBtn" class="icon" aria-label="Chapters" title="Chapters" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+    <button id="menuBtn" class="icon" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </header>
 
   <main id="library" class="view">
+    <section id="continue" class="continue" hidden></section>
     <section class="add">
       <label class="btn primary">
-        Add a book or PDF
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add a book, PDF or photo
         <input id="fileInput" type="file" multiple accept=".epub,.pdf,.txt,.zip,application/epub+zip,application/pdf,text/plain,application/zip,image/*" hidden />
       </label>
-      <button id="linkBtn" class="btn">Web link</button>
-      <button id="pasteBtn" class="btn">Paste text</button>
+      <div class="add-more">
+        <button id="linkBtn" class="btn"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg> Web link</button>
+        <button id="pasteBtn" class="btn"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> Paste text</button>
+      </div>
     </section>
+    <input id="search" class="search" type="search" placeholder="Search your library" aria-label="Search your library" hidden />
     <p class="status-line"><span id="libStatus" class="status" role="status"></span> <button id="stopOcr" class="btn small" hidden>Stop</button></p>
     <ul id="docList" class="docs"></ul>
-    <p id="emptyHint" class="hint">Add an EPUB, a PDF (scanned ones too), photos of pages (pick several at once), a web link, or an audio pack made on your computer. Everything stays on this device: nothing is uploaded.</p>
+    <div id="emptyHint" class="empty">
+      <h2>Listen to anything you'd rather not read</h2>
+      <p>Books (EPUB), PDFs (scanned ones too), photos of pages, web articles, or text you paste. Everything stays on this device, nothing is uploaded, and it's free.</p>
+      <button id="sampleBtn" class="btn">Try a short sample</button>
+      <p class="hint" id="dropHint">On a computer you can also drag files onto this window.</p>
+    </div>
+    <div id="installHint" class="install" hidden>
+      <span>Add Read Aloud to your Home Screen for full screen and offline listening: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span>
+      <button id="installClose" class="icon" aria-label="Close tip">✕</button>
+    </div>
   </main>
 
   <main id="reader" class="view" hidden>
     <article id="text" class="text" aria-live="off"></article>
+    <button id="followBtn" class="follow" hidden>Back to the reading spot</button>
   </main>
+  <div id="drop" class="drop" hidden>Drop to add</div>
 
   <footer id="player" class="player" hidden>
     <div class="row status-row"><span id="status" role="status"></span><progress id="dl" hidden></progress></div>
+    <div class="row seek-row">
+      <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="Position" />
+    </div>
+    <div class="row where"><span id="whereChapter"></span><span id="whereLeft"></span></div>
     <div class="row controls">
-      <button id="prevBtn" class="icon" aria-label="Previous sentence">⏮</button>
-      <button id="backBtn" class="icon" aria-label="Back 30 seconds">−30</button>
-      <button id="playBtn" class="play" aria-label="Play">▶</button>
-      <button id="fwdBtn" class="icon" aria-label="Forward 30 seconds">+30</button>
-      <button id="nextBtn" class="icon" aria-label="Next sentence">⏭</button>
+      <button id="prevBtn" class="icon" aria-label="Previous sentence" title="Previous sentence (←)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg></button>
+      <button id="backBtn" class="icon skip" aria-label="Back 30 seconds" title="Back 30 seconds (Shift ←)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><small>30</small></button>
+      <button id="playBtn" class="play" aria-label="Play" title="Play or pause (Space)"></button>
+      <button id="fwdBtn" class="icon skip" aria-label="Forward 30 seconds" title="Forward 30 seconds (Shift →)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><small>30</small></button>
+      <button id="nextBtn" class="icon" aria-label="Next sentence" title="Next sentence (→)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg></button>
     </div>
     <div class="row options">
       <select id="voiceSel" aria-label="Voice"></select>
@@ -58,6 +78,28 @@
       </select>
     </div>
   </footer>
+
+  <dialog id="lookDlg">
+    <h2>Text and colours</h2>
+    <div class="seg-label">Text size</div>
+    <div class="seg" data-pref="size"><button data-v="s">A</button><button data-v="m">A</button><button data-v="l">A</button><button data-v="xl">A</button></div>
+    <div class="seg-label">Colours</div>
+    <div class="seg" data-pref="theme"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="sepia">Sepia</button><button data-v="dark">Dark</button></div>
+    <div class="seg-label">Font</div>
+    <div class="seg" data-pref="font"><button data-v="serif" class="serif">Book</button><button data-v="sans">Clean</button><button data-v="dyslexic">Easy read</button></div>
+    <div class="seg-label">Line spacing</div>
+    <div class="seg" data-pref="spacing"><button data-v="tight">Tight</button><button data-v="normal">Normal</button><button data-v="loose">Loose</button></div>
+    <form method="dialog"><button class="btn">Done</button></form>
+  </dialog>
+
+  <dialog id="docDlg">
+    <form method="dialog">
+      <h2>Book details</h2>
+      <label>Title <input id="docTitle" /></label>
+      <p id="docInfo" class="hint"></p>
+      <div class="dlg-actions spread"><button value="remove" class="btn danger">Remove from this device</button><span></span><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
+    </form>
+  </dialog>
 
   <dialog id="tocDlg"><h2>Chapters</h2><ul id="tocList"></ul><form method="dialog"><button class="btn">Close</button></form></dialog>
 
@@ -75,7 +117,7 @@
     </div>
     <div id="packDone" hidden>
       <p id="packDoneText" class="status"></p>
-      <p class="hint">On a Mac, AirDrop it to your iPhone (it lands in the Files app). Then open this app on the iPhone, tap Add a book or PDF, and pick the file.</p>
+      <p class="hint">On a Mac, AirDrop it to your iPhone (it lands in the Files app). Then open this app on the iPhone, tap Add a book, PDF or photo, and pick the file.</p>
     </div>
     <div class="dlg-actions wrap">
       <button id="packCancel" class="btn">Close</button>
@@ -111,6 +153,7 @@
       <button id="exportBtn" class="btn">Export library</button>
       <label class="btn">Import library<input id="importInput" type="file" accept=".json,application/json" hidden /></label>
     </div>
+    <p class="hint">Keyboard on a computer: Space plays or pauses, ← and → move a sentence, Shift with ← or → moves 30 seconds, + and − change the speed.</p>
     <p class="hint">Export saves your books and places to one file. Import it on another device to carry on there. Neural voices download once from Hugging Face and then work offline.</p>
     <p id="aboutLine" class="hint"></p>
     <form method="dialog"><button class="btn">Close</button></form>
