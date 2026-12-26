@@ -5,10 +5,8 @@
   "name": "read-aloud",
   "main": "worker/index.ts",
   "compatibility_date": "2025-06-01",
-  "assets": { "directory": "./dist", "binding": "ASSETS" },
-  // feedback goes to this private repo; its GitHub key is the secret FEEDBACK_TOKEN (set in
-  // the Cloudflare dashboard, never in this file). Optional human check: TURNSTILE_SITEKEY and
-  // TURNSTILE_SECRET, also secrets. Settings made in the dashboard are kept on each deploy.
-  "vars": { "FEEDBACK_REPO": "Iddrisu08/read-aloud-feedback" },
-  "keep_vars": true
+  "assets": { "directory": "./dist", "binding": "ASSETS" }
+  // Feedback goes to the private repo Iddrisu08/read-aloud-feedback. Its GitHub key is the
+  // secret FEEDBACK_TOKEN, set in the Cloudflare dashboard and never in this file. Optional
+  // human check: secrets TURNSTILE_SITEKEY and TURNSTILE_SECRET. Secrets survive each deploy.
 }
