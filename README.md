@@ -5,7 +5,7 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 - **Live:** [read-aloud.iddrisrazak2017.workers.dev](https://read-aloud.iddrisrazak2017.workers.dev/) (main, Cloudflare) · [iddrisu08.github.io/read-aloud](https://iddrisu08.github.io/read-aloud/) (backup)
 - Works on iPhone, Android, Windows and Mac. Add it to your home screen to use it like an app, offline too.
 
-## What works today (version 0.4)
+## What works today (version 0.5)
 
 - **Add:** EPUB books (DRM-free), PDFs (scanned ones too), **photos of pages** (pick several at once, or take them with the camera), `.txt` files, pasted text, or a **web link** (the app keeps the article and skips menus, ads and comments, using Mozilla Readability, the engine behind Firefox Reader View). On Android, once the app is installed, you can share a link straight into it.
 - **Cleaned for listening:** running headers, footers and page numbers are dropped; two-column pages are read in order; words broken across lines are rejoined; citations like `[12]` and `(Smith et al., 2021)` are skipped; footnotes are moved to a "Notes" section at the end; tables are read as sentences; equations are announced instead of read as symbols; "Chapter IV" becomes "Chapter 4"; abbreviations like "Dr." and "$2.3M" are spoken properly.
@@ -42,6 +42,10 @@ A free app that reads books, PDFs and text out loud in a natural voice. It runs 
 ## The page fetcher (the one bit of server code)
 
 Browsers don't let one site read another site's pages, so web links go through a tiny function, `worker/index.ts`, that runs on the same free Cloudflare Worker as the app (see `wrangler.jsonc`). It only answers `/api/page?url=…`, only for the app's own sites (the Cloudflare address, the GitHub Pages copy and localhost), refuses private network addresses, passes on web pages, PDFs, EPUBs and plain text up to 25 MB, and keeps no logs or data. The GitHub Pages copy uses the Cloudflare one. It needs no keys or secrets. The free plan allows 100,000 requests a day; past that, links stop working until the next day (nothing is charged on the free plan).
+
+## Feedback
+
+*Send feedback* (in Settings, and at the bottom of the library) files a message as an issue in a private GitHub repo, through the same Cloudflare Worker (`/api/feedback`). It sends only the message, its kind, the app version and phone or computer. Spam guards: a hidden trap field, a minimum time on the form, a 2,000-character limit, five messages an hour per connection, and optionally Cloudflare Turnstile. A daily scheduled run turns feedback into draft pull requests for review; see [docs/feedback-loop.md](docs/feedback-loop.md). Nothing merges without the owner.
 
 ## Privacy and cost
 

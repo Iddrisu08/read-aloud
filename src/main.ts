@@ -6,6 +6,7 @@ import { availableVoices, VOICES, type VoiceId } from "./tts/catalog";
 import { makePack, readPack, chapterRange, packTitle } from "./pack";
 import { extractWebPage, findUrl } from "./web";
 import { ocrPdf, ocrImages, releaseOcr, type OcrProgress } from "./ocr";
+import { feedbackConfig, sendFeedback, showHumanCheck } from "./feedback";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = new URL("./", location.href).href;
@@ -363,7 +364,7 @@ function applyLook(prefs: Record<string, string>) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg || "#1f2a44");
 }
 let look = { ...LOOK_DEFAULTS };
-for (const seg of document.querySelectorAll<HTMLElement>(".seg")) {
+for (const seg of document.querySelectorAll<HTMLElement>(".seg[data-pref]")) {
   seg.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
     if (!b) return;
@@ -433,6 +434,43 @@ When you're ready, go back and add a book, a PDF, a photo of a page or a web lin
   $("installHint").hidden = false;
   $("installClose").onclick = () => { $("installHint").hidden = true; db.setSetting("installHintClosed", true); };
 })();
+
+// ---------------- feedback ----------------
+const fbDlg = $<HTMLDialogElement>("feedbackDlg");
+let fbKind = "idea", fbOpened = 0;
+async function openFeedback() {
+  $<HTMLDialogElement>("menuDlg").close();
+  $("feedbackStatus").textContent = "";
+  $<HTMLButtonElement>("feedbackSend").disabled = false;
+  fbOpened = Date.now();
+  fbDlg.showModal();
+  const cfg = await feedbackConfig();
+  if (!cfg.ready) { $("feedbackStatus").textContent = "Feedback isn't switched on yet. Please check back soon."; $<HTMLButtonElement>("feedbackSend").disabled = true; return; }
+  if (cfg.siteKey) showHumanCheck($("humanCheck"), cfg.siteKey).catch(e => ($("feedbackStatus").textContent = (e as Error).message));
+}
+$("feedbackLink").onclick = openFeedback;
+$("feedbackBtn").onclick = openFeedback;
+$("feedbackCancel").onclick = () => fbDlg.close();
+document.querySelector<HTMLElement>("[data-kind]")!.onclick = e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button"); if (!b) return;
+  fbKind = b.dataset.v!;
+  for (const x of b.parentElement!.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+};
+$("feedbackForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $<HTMLTextAreaElement>("feedbackText");
+  const send = $<HTMLButtonElement>("feedbackSend");
+  send.disabled = true; $("feedbackStatus").textContent = "Sending…";
+  try {
+    await sendFeedback({ message: text.value, kind: fbKind, website: $<HTMLInputElement>("feedbackWebsite").value, openedMs: Date.now() - fbOpened, version: __APP_VERSION__ });
+    text.value = "";
+    $("feedbackStatus").textContent = "Thank you! Your message was sent.";
+    setTimeout(() => fbDlg.close(), 1600);
+  } catch (err) {
+    $("feedbackStatus").textContent = (err as Error).message;
+    send.disabled = false;
+  }
+});
 
 // ---------------- save as audio (audio packs) ----------------
 const packDlg = $<HTMLDialogElement>("packDlg");

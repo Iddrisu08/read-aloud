@@ -1,9 +1,14 @@
 // Cloudflare Workers settings. The app is static files in dist/, served as they are
 // (with public/_headers). worker/index.ts only answers /api/page, which fetches a web page
-// for the app. Free plan: no keys or secrets needed.
+// for the app, and /api/feedback, which files feedback as a private GitHub issue.
 {
   "name": "read-aloud",
   "main": "worker/index.ts",
   "compatibility_date": "2025-06-01",
-  "assets": { "directory": "./dist", "binding": "ASSETS" }
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  // feedback goes to this private repo; its GitHub key is the secret FEEDBACK_TOKEN (set in
+  // the Cloudflare dashboard, never in this file). Optional human check: TURNSTILE_SITEKEY and
+  // TURNSTILE_SECRET, also secrets. Settings made in the dashboard are kept on each deploy.
+  "vars": { "FEEDBACK_REPO": "Iddrisu08/read-aloud-feedback" },
+  "keep_vars": true
 }

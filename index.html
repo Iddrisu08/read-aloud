@@ -43,6 +43,7 @@
       <button id="sampleBtn" class="btn">Try a short sample</button>
       <p class="hint" id="dropHint">On a computer you can also drag files onto this window.</p>
     </div>
+    <p class="footer-links"><button id="feedbackLink" class="btn link small-link">Suggest a feature or report a problem</button></p>
     <div id="installHint" class="install" hidden>
       <span>Add Read Aloud to your Home Screen for full screen and offline listening: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span>
       <button id="installClose" class="icon" aria-label="Close tip">✕</button>
@@ -90,6 +91,20 @@
     <div class="seg-label">Line spacing</div>
     <div class="seg" data-pref="spacing"><button data-v="tight">Tight</button><button data-v="normal">Normal</button><button data-v="loose">Loose</button></div>
     <form method="dialog"><button class="btn">Done</button></form>
+  </dialog>
+
+  <dialog id="feedbackDlg">
+    <form id="feedbackForm">
+      <h2>Send feedback</h2>
+      <div class="seg" data-kind><button type="button" data-v="idea" aria-pressed="true">Idea</button><button type="button" data-v="problem" aria-pressed="false">Problem</button><button type="button" data-v="other" aria-pressed="false">Other</button></div>
+      <label class="sr-only" for="feedbackText">Your message</label>
+      <textarea id="feedbackText" rows="6" maxlength="2000" placeholder="What would make Read Aloud better for you? A feature you'd like, something that went wrong, anything."></textarea>
+      <input id="feedbackWebsite" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="trap" />
+      <div id="humanCheck"></div>
+      <p class="hint">Sent privately to the app's maker, with the app version and whether you're on a phone or a computer. No name, email or tracking. Please don't include personal details.</p>
+      <p id="feedbackStatus" class="status" role="status"></p>
+      <div class="dlg-actions"><button type="button" id="feedbackCancel" class="btn">Cancel</button><button type="submit" id="feedbackSend" class="btn primary">Send</button></div>
+    </form>
   </dialog>
 
   <dialog id="docDlg">
@@ -155,6 +170,7 @@
     </div>
     <p class="hint">Keyboard on a computer: Space plays or pauses, ← and → move a sentence, Shift with ← or → moves 30 seconds, + and − change the speed.</p>
     <p class="hint">Export saves your books and places to one file. Import it on another device to carry on there. Neural voices download once from Hugging Face and then work offline.</p>
+    <button id="feedbackBtn" class="btn">Send feedback or ideas</button>
     <p id="aboutLine" class="hint"></p>
     <form method="dialog"><button class="btn">Close</button></form>
   </dialog>

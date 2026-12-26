@@ -126,3 +126,9 @@ dialog select, dialog input, dialog textarea { width: 100%; padding: .5rem; bord
 .status-line { display: flex; align-items: center; gap: .5rem; min-height: 1.2em; }
 .btn.small { padding: .2rem .7rem; font-size: .9rem; }
 @media (hover: none) { #dropHint { display: none; } }
+.footer-links { text-align: center; margin-top: 1.5rem; }
+.small-link { display: inline-flex; width: auto; color: var(--muted); font-size: .9rem; text-decoration: underline; min-height: 36px; }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+#feedbackDlg textarea { margin-top: .75rem; }
+#humanCheck:not(:empty) { margin-top: .5rem; min-height: 65px; }

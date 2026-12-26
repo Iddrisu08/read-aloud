@@ -87,6 +87,23 @@ await page.fill("#docTitle", "Road North (renamed)");
 await page.click("#docDlg button[value=save]");
 await page.waitForFunction(() => [...document.querySelectorAll(".doc-title")].some(e => e.textContent === "Road North (renamed)"));
 ok("rename a book", true);
+// feedback form (the Cloudflare function is answered here)
+let filed;
+await ctx.route(/workers\.dev\/api\/feedback/, async r => {
+  const cors = { "access-control-allow-origin": "*", "content-type": "application/json" };
+  if (r.request().method() === "GET") return r.fulfill({ body: JSON.stringify({ ready: true, siteKey: null }), headers: cors });
+  if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { ...cors, "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST" } });
+  filed = JSON.parse(r.request().postData()); return r.fulfill({ body: JSON.stringify({ ok: true }), headers: cors });
+});
+await page.click("#feedbackLink");
+await page.click('[data-kind] button[data-v="problem"]');
+await page.fill("#feedbackText", "The chapters button is hard to find on my phone.");
+await page.waitForTimeout(3100);
+await page.click("#feedbackSend");
+await page.waitForFunction(() => document.querySelector("#feedbackStatus").textContent.includes("Thank you"));
+ok("feedback form sends", filed?.kind === "problem" && filed?.message.includes("chapters button") && filed?.version && !filed?.website, JSON.stringify(filed));
+await page.screenshot({ path: "test-results/ux-feedback.png" });
+
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 console.log(log.join("\n"));
 await b.close();
